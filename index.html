@@ -334,13 +334,42 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
 #lock-box .btn:hover{filter:brightness(1.06)}
 #lock-err{color:var(--red);font-size:12px;min-height:16px;margin-top:10px}
 #lock-foot{margin-top:18px;padding-top:14px;border-top:1px solid #eef1f6;font-size:10.5px;color:#9aa4b4;line-height:1.6}
+
+/* ====== CRM 增强 ====== */
+.nav-grp.grp-head{display:flex;align-items:center;justify-content:space-between;padding-right:6px}
+.grp-add{border:none;background:none;color:var(--txt3);font-size:15px;line-height:1;padding:0 6px;border-radius:5px}
+.grp-add:hover{background:var(--brand-bg);color:var(--brand)}
+.nav-item .grp-del{margin-left:4px;font-size:13px;color:var(--txt3);padding:0 2px;line-height:1;background:none;border:none}
+.nav-item .grp-del:hover{color:var(--red)}
+.nav-item.view-item.on{background:var(--brand-bg);color:var(--brand)}
+.nav-item .cnt.warn{color:var(--red)}
+.ext-links{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--line2)}
+.ext-btn{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:11.5px;color:var(--txt2);text-decoration:none}
+.ext-btn:hover{border-color:var(--brand);color:var(--brand);background:var(--brand-bg)}
+.tpl-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.tpl-chip{padding:3px 9px;border:1px dashed #d7dfea;border-radius:20px;background:#fff;font-size:11.5px;color:var(--txt2)}
+.tpl-chip:hover{border-style:solid;border-color:var(--brand);color:var(--brand);background:var(--brand-bg)}
+.tpl-chip.hl{border-style:solid;border-color:var(--gold);background:var(--gold-bg);color:#a9781f;font-weight:600}
+.todo-card{display:flex;gap:10px}
+.todo-box{flex:1;border-radius:10px;padding:12px 8px;text-align:center;cursor:pointer;border:1px solid var(--line2);background:#fbfcfe}
+.todo-box:hover{border-color:var(--brand);background:var(--brand-bg)}
+.todo-box.warn{background:var(--red-bg);border-color:#f3d6d4}
+.todo-box.warn:hover{border-color:var(--red)}
+.todo-box b{display:block;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.todo-box span{font-size:11px;color:var(--txt3)}
+.todo-box.warn b{color:var(--red)}
+.recent-list{margin-top:10px;border-top:1px solid var(--line2);padding-top:8px}
+.recent-row{display:flex;gap:8px;font-size:11.5px;color:var(--txt2);padding:4px 0}
+.recent-row i{font-style:normal;color:var(--txt3);flex:0 0 42px}
+.recent-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.card .mini-note{font-size:11px;color:var(--txt3);margin-top:10px;line-height:1.6}
 </style>
 </head>
 <body class="locked">
 <div id="lock">
   <div id="lock-box">
     <div class="lock-logo">亨</div>
-    <h1>亨通 · 客户梳理平台</h1>
+    <h1>亨通</h1>
     <p>企业客户库与差旅线索工作台。<br>本页为内部资料，请输入访问口令。</p>
     <input type="password" id="lock-pw" placeholder="访问口令" autocomplete="current-password">
     <button class="btn primary" id="lock-go" style="width:100%;margin-top:10px;padding:8px">进入</button>
@@ -352,7 +381,7 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
 <div class="app">
   <aside class="side" id="side">
     <div class="side-hd">
-      <div class="logo"><i>亨</i><div>客户梳理平台<small>企业客户库 · <span id="hd-total">0</span> 家 · 差旅线索</small></div></div>
+      <div class="logo"><i>亨</i><div>亨通<small>企业客户库 · <span id="hd-total">0</span> 家</small></div></div>
     </div>
     <nav class="nav" id="nav"></nav>
     <div class="side-ft">
@@ -394,6 +423,7 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
         </select>
         <button class="btn" id="btn-sort">排序：默认</button>
         <button class="btn" id="btn-export">导出</button>
+        <button class="btn" id="btn-saveview">☆ 存为分组</button>
         <button class="btn" id="btn-add">＋ 新增公司</button>
         <button class="btn ghost" id="btn-help">说明</button>
       </div>
@@ -407,6 +437,8 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
       <button class="btn sm" data-bulk="done">标记已成交</button>
       <button class="btn sm" data-bulk="drop">标记已放弃</button>
       <button class="btn sm" data-bulk="prio">设为重点</button>
+      <button class="btn sm" data-bulk="next">设下次跟进</button>
+      <button class="btn sm" data-bulk="export">导出所选</button>
       <button class="btn sm danger" data-bulk="del">删除所选</button>
       <button class="btn sm ghost" data-bulk="clear">取消选择</button>
     </div>
@@ -441,6 +473,7 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
     <div class="meta" id="dw-meta"></div>
   </div>
   <div class="dw-body">
+    <div class="ext-links" id="dw-ext"></div>
     <div class="profile" id="dw-profile"></div>
     <div class="field">
       <label>跟进状态</label>
@@ -480,6 +513,7 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
         <button class="btn primary sm" id="dw-addlog">保存记录</button>
         <button class="btn sm" id="dw-quick">一键记录：已联系</button>
       </div>
+      <div class="tpl-chips" id="dw-tpl"></div>
     </div>
     <div class="field">
       <label>跟进历史 <span id="dw-logcnt" style="font-weight:400"></span></label>
@@ -488,6 +522,7 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
   </div>
   <div class="dw-ft">
     <button class="btn danger" id="dw-del" title="从名单中移除">删除</button>
+    <button class="btn" id="dw-edit">编辑资料</button>
     <button class="btn primary" id="dw-save" style="flex:1">保存</button>
     <button class="btn" id="dw-close">关闭</button>
   </div>
@@ -514,6 +549,7 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
         <option value="touched">只导出有跟进记录 / 改过状态的</option>
         <option value="prio">只导出重点客户</option>
         <option value="custom">只导出我自己新增的</option>
+        <option value="selected">只导出勾选的条目</option>
       </select>
     </div>
     <div style="border-top:1px solid var(--line2);margin-top:14px;padding-top:12px">
@@ -548,6 +584,51 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
   <div class="modal-ft">
     <button class="btn" data-close>取消</button>
     <button class="btn primary" id="ad-go">加入名单</button>
+  </div>
+</div>
+
+<div class="modal" id="modal-view">
+  <div class="modal-hd">保存为客户分组 <button class="btn ghost sm" data-close>✕</button></div>
+  <div class="modal-bd">
+    <p>把当前筛选条件存成一个分组，以后在左侧一键切回，不用每次重新选。</p>
+    <div class="field"><label>分组名称 <span style="color:var(--red)">*</span></label>
+      <input id="vw-name" placeholder="例如：上海 · S级 · 未联系"></div>
+    <div class="field"><label>当前条件</label>
+      <div id="vw-summary" style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:12px;color:var(--txt2)"></div></div>
+    <p style="color:var(--txt3);font-size:11.5px;margin:0">分组只保存筛选条件，客户状态变化后分组里的名单会自动跟着变。</p>
+  </div>
+  <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn primary" id="vw-go">保存分组</button></div>
+</div>
+
+<div class="modal" id="modal-next">
+  <div class="modal-hd">批量设定下次跟进 <button class="btn ghost sm" data-close>✕</button></div>
+  <div class="modal-bd">
+    <p id="nx-info" style="color:var(--txt2);font-size:12.5px"></p>
+    <div class="field"><label>跟进日期</label><input type="date" id="nx-date"></div>
+    <div class="field"><label>快捷选择</label>
+      <div class="chips" id="nx-quick">
+        <button class="chip" data-d="1">明天</button><button class="chip" data-d="3">3 天后</button>
+        <button class="chip" data-d="7">一周后</button><button class="chip" data-d="14">两周后</button>
+        <button class="chip" data-d="30">一个月后</button>
+      </div></div>
+    <p style="color:var(--txt3);font-size:11.5px;margin:0">会给每家同时写一条跟进记录，到期自动出现在「⏰ 今日待跟进」；已成交 / 已放弃的不会被改。</p>
+  </div>
+  <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn primary" id="nx-go">应用到所选</button></div>
+</div>
+
+<div class="modal" id="modal-edit">
+  <div class="modal-hd">编辑客户资料 <button class="btn ghost sm" data-close>✕</button></div>
+  <div class="modal-bd">
+    <p style="color:var(--txt3);font-size:12px">发现名单里的城市、业务写错了，可以直接改。修改只保存在这台电脑，并会随备份一起带走，不影响原始名单文件。</p>
+    <div class="field"><label>公司全称</label><input id="ed-name"></div>
+    <div class="field"><label>城市</label><input id="ed-city" placeholder="北京"></div>
+    <div class="field"><label>业务 / 备注</label><input id="ed-biz"></div>
+    <div class="field"><label>线索来源 / 证据</label><input id="ed-ev"></div>
+  </div>
+  <div class="modal-ft">
+    <button class="btn danger" id="ed-reset">还原原始资料</button>
+    <button class="btn" data-close>取消</button>
+    <button class="btn primary" id="ed-go">保存资料</button>
   </div>
 </div>
 
@@ -591,6 +672,80 @@ function mergeCUS(){
 let sortBy = '';
 let sortDir = 1;
 
+/* ====== 客户资料修正（本地覆盖层） ====== */
+const EDIT_KEY = 'airlist_edits_v1';
+let EDITS = {}, ORIG = {};
+function snapshot(){ ORIG = {}; DATA.rows.forEach(r=>ORIG[r.i] = {n:r.n, c:r.c, b:r.b, e:r.e}); }
+function loadEdits(){
+  try{ EDITS = JSON.parse(localStorage.getItem(EDIT_KEY) || '{}') || {}; }catch(e){ EDITS = {}; }
+}
+function saveEdits(){
+  try{ localStorage.setItem(EDIT_KEY, JSON.stringify(EDITS)); }catch(e){ toast('本地存储写入失败'); }
+}
+function applyEdits(){
+  Object.keys(EDITS).forEach(id=>{
+    const r = DATA.rows.find(x=>x.i===id); if(!r) return;
+    ['n','c','b','e'].forEach(k=>{ if(EDITS[id][k] != null) r[k] = EDITS[id][k]; });
+    const c = CUSTOM.find(x=>x.i===id);
+    if(c) ['n','c','b','e'].forEach(k=>{ if(EDITS[id][k] != null) c[k] = EDITS[id][k]; });
+  });
+}
+
+/* ====== 保存的客户分组（智能列表） ====== */
+const VIEW_KEY = 'airlist_views_v1';
+let SAVED = [];
+let activeView = '';
+function loadViews(){
+  try{ SAVED = JSON.parse(localStorage.getItem(VIEW_KEY) || '[]') || []; }catch(e){ SAVED = []; }
+}
+function saveViews(){
+  try{ localStorage.setItem(VIEW_KEY, JSON.stringify(SAVED)); }catch(e){ toast('本地存储写入失败'); }
+}
+const VIEW_NAMES = {dash:'总览看板',prio:'重点客户',todo:'今日待跟进',overdue:'已逾期',touched:'有跟进记录',deleted:'已删除'};
+function currentView(){
+  return {f:Object.assign({}, filter), myView:myView, sortBy:sortBy, sortDir:sortDir};
+}
+function viewSummary(v){
+  const f = v.f || {}, bits = [];
+  if(v.myView) bits.push(VIEW_NAMES[v.myView] || v.myView);
+  if(f.ch) bits.push(chName(f.ch));
+  if(f.sec) bits.push(f.sec);
+  if(f.tier) bits.push('潜力 ' + f.tier);
+  if(f.reg) bits.push(f.reg);
+  if(f.status) bits.push((STATUS[f.status] || [''])[0]);
+  if(f.prio === '1') bits.push('★ 重点');
+  if(f.q) bits.push('搜索「' + f.q + '」');
+  return bits.length ? bits.join(' · ') : '全部客户（无条件）';
+}
+function countView(v){
+  const sf = filter, sv = myView;
+  filter = v.f || {}; myView = v.myView || '';
+  let n = baseFiltered();
+  if(filter.status) n = n.filter(r=>{const s=ST[r.i]; return (s?s.st:'new')===filter.status;});
+  const q = (filter.q||'').trim().toLowerCase();
+  if(q){
+    const ks = q.split(/\s+/).filter(Boolean);
+    n = n.filter(r=>{
+      const hay = (r.n+' '+r.c+' '+r.b+' '+r.e+' '+r.s+' '+(r.type||'')+' '+(r.prov||'')+' '+(r.reg||'')+' '+(r.src||'')+' '+(r.theme||'')+' '+(r.adv||'')).toLowerCase();
+      return ks.every(k=>hay.includes(k));
+    });
+  }
+  filter = sf; myView = sv;
+  return n.length;
+}
+function syncToolbar(){
+  $('#q').value = filter.q; $('#f-status').value = filter.status; $('#f-prio').value = filter.prio;
+  $('#f-tier').value = filter.tier; $('#f-reg').value = filter.reg;
+  const lb = {'':'默认','name':'公司名','city':'城市','status':'状态','next':'下次跟进'};
+  $('#btn-sort').textContent = '排序：' + (lb[sortBy]||'默认') + (sortBy ? ' ↑' : '');
+}
+function applyView(v){
+  filter = Object.assign({ch:'', sec:'', status:'', prio:'', q:'', tier:'', reg:''}, v.f||{});
+  myView = v.myView || ''; sortBy = v.sortBy || ''; sortDir = v.sortDir || 1;
+  activeView = v.id; syncToolbar(); render();
+}
+function clearActiveView(){ if(activeView){ activeView=''; } }
+
 function loadST(){
   try{ ST = JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; }catch(e){ ST = {}; }
 }
@@ -611,9 +766,9 @@ function isTouched(id){
 
 /* ================= 工具 ================= */
 const $ = s => document.querySelector(s);
+let CHAPTERS = [...new Set(DATA.rows.map(r=>r.h))];
 loadCUS();
 mergeCUS();
-let CHAPTERS = [...new Set(DATA.rows.map(r=>r.h))];
 const SHORT_CH = { '一、医学会议':'医学会议', '二、演艺/演唱会/音乐节':'演艺/演出',
   '三、公关活动':'公关活动', '四、体育/电竞/影视/会展/MICE':'体育/影视/会展',
   '五、其他高票量行业与全新行业':'其他行业', '六、活动承办与执行机构（非招标渠道补全 · 2026-10-22）':'活动承办',
@@ -646,7 +801,16 @@ let filter = {ch:'', sec:'', status:'', prio:'', q:'', tier:'', reg:''};
 function renderNav(){
   const nav = $('#nav');
   let h = `<button class="nav-item ${myView==='dash'?'on':''}" data-view="dash"><span>◈ 总览看板</span></button>`;
-  h += `<button class="nav-item ${!filter.ch && !myView?'on':''}" data-ch=""><span>全部客户</span><span class="cnt">${DATA.total}</span></button>`;
+  h += `<button class="nav-item ${!filter.ch && !myView && !activeView?'on':''}" data-ch=""><span>全部客户</span><span class="cnt">${DATA.total}</span></button>`;
+  if(SAVED.length){
+    h += `<div class="nav-grp grp-head">我的分组 <button class="grp-add" data-addview title="把当前筛选存成分组">＋</button></div>`;
+    SAVED.forEach(v=>{
+      h += `<button class="nav-item view-item ${activeView===v.id?'on':''}" data-saved="${esc(v.id)}" title="${esc(viewSummary(v))}">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📁 ${esc(v.name)}</span>
+        <span class="cnt">${countView(v)}</span>
+        <span class="grp-del" data-delgrp="${esc(v.id)}" title="删除这个分组">✕</span></button>`;
+    });
+  }
   h += `<div class="nav-grp">按行业</div>`;
   CHAPTERS.forEach(ch=>{
     const list = DATA.rows.filter(r=>r.h===ch);
@@ -666,18 +830,23 @@ function renderNav(){
     }
   });
   h += `<div class="nav-grp">我的</div>`;
-  h += `<button class="nav-item" data-view="prio"><span>★ 重点客户</span><span class="cnt">${Object.values(ST).filter(v=>v.p===1).length}</span></button>`;
-  h += `<button class="nav-item" data-view="todo"><span>⏰ 今日待跟进</span><span class="cnt">${dueCount()}</span></button>`;
-  h += `<button class="nav-item" data-view="touched"><span>有跟进记录</span><span class="cnt">${DATA.rows.filter(r=>isTouched(r.i)).length}</span></button>`;
+  h += `<button class="nav-item ${myView==='prio'?'on':''}" data-view="prio"><span>★ 重点客户</span><span class="cnt">${Object.values(ST).filter(v=>v.p===1).length}</span></button>`;
+  h += `<button class="nav-item ${myView==='todo'?'on':''}" data-view="todo"><span>⏰ 今日待跟进</span><span class="cnt">${dueCount()}</span></button>`;
+  h += `<button class="nav-item ${myView==='overdue'?'on':''}" data-view="overdue"><span>⚠ 已逾期</span><span class="cnt ${overdueCount()?'warn':''}">${overdueCount()}</span></button>`;
+  h += `<button class="nav-item ${myView==='touched'?'on':''}" data-view="touched"><span>有跟进记录</span><span class="cnt">${DATA.rows.filter(r=>isTouched(r.i)).length}</span></button>`;
   const delN = DEL.size;
-  h += `<button class="nav-item" data-view="deleted"><span>🗑 已删除</span><span class="cnt">${delN}</span></button>`;
+  h += `<button class="nav-item ${myView==='deleted'?'on':''}" data-view="deleted"><span>🗑 已删除</span><span class="cnt">${delN}</span></button>`;
   nav.innerHTML = h;
 }
 
 let myView = '';
+function overdueCount(){
+  const t = today();
+  return DATA.rows.filter(r=>{const s=ST[r.i]; return s && s.next && s.next<t && s.st!=='done' && s.st!=='drop' && !DEL.has(r.i);}).length;
+}
 function dueCount(){
   const t = today();
-  return DATA.rows.filter(r=>{const s=ST[r.i]; return s && s.next && s.next<=t && s.st!=='done' && s.st!=='drop';}).length;
+  return DATA.rows.filter(r=>{const s=ST[r.i]; return s && s.next && s.next<=t && s.st!=='done' && s.st!=='drop' && !DEL.has(r.i);}).length;
 }
 
 /* ================= 统计条 ================= */
@@ -713,6 +882,7 @@ function baseFiltered(){
     if(myView==='prio' && !(ST[r.i]&&ST[r.i].p===1)) return false;
     if(myView==='touched' && !isTouched(r.i)) return false;
     if(myView==='todo'){ const s=ST[r.i]; if(!(s&&s.next&&s.next<=today()&&s.st!=='done'&&s.st!=='drop')) return false; }
+    if(myView==='overdue'){ const s=ST[r.i]; if(!(s&&s.next&&s.next<today()&&s.st!=='done'&&s.st!=='drop')) return false; }
     return true;
   });
 }
@@ -750,6 +920,24 @@ function renderDash(){
   const tiers = ['S','A','B','C'].map(t=>[t, cnt(r=>r.tier===t)]);
   const sts = [['new','未跟进'],['contact','已联系'],['quoting','报价中'],['done','已成交'],['drop','已放弃']]
     .map(([k,lb])=>[lb, cnt(r=>{const s=ST[r.i]; return (s?s.st:'new')===k;}), k]);
+  // 待办与近 7 天跟进动态
+  const t = today();
+  const dueToday = cnt(r=>{const s=ST[r.i]; return s && s.next && s.next<=t && s.st!=='done' && s.st!=='drop';});
+  const overdue = overdueCount();
+  const d7 = new Date(); d7.setDate(d7.getDate()-7);
+  const lim = d7.getFullYear()+'-'+String(d7.getMonth()+1).padStart(2,'0')+'-'+String(d7.getDate()).padStart(2,'0');
+  let recent = [], weekN = 0; const weekCo = new Set();
+  Object.keys(ST).forEach(id=>{
+    (ST[id].logs||[]).forEach(l=>{
+      if(l.t && l.t >= lim){
+        weekN++; weekCo.add(id);
+        const r = DATA.rows.find(x=>x.i===id);
+        recent.push({t:l.t, c:l.c, n:r?r.n:id});
+      }
+    });
+  });
+  recent.sort((a,b)=>b.t.localeCompare(a.t));
+  recent = recent.slice(0,5);
 
   $('#dash').innerHTML = `
     <div class="dash-hd"><h2>总览看板</h2><p>亨通 · 企业客户库全景　/　数据口径：${active.length} 家在册客户（不含已移除）</p></div>
@@ -774,6 +962,19 @@ function renderDash(){
       ${barBlock('客户类型','按自动归类统计 · 点条目搜索该类型', types, 'type', 'purple')}
       ${barBlock('城市 TOP 10','按注册地 / 依据文本归一 · 点条目搜索该城市', cityTop, 'city', 'green')}
       ${barBlock('数据来源','线索出处分布', srcs, 'src', '')}
+      <div class="card"><h3>今日待办</h3><div class="hint">点数字直接进入对应客户池</div>
+        <div class="todo-card">
+          <div class="todo-box" data-go="todo"><b>${dueToday}</b><span>今日 / 已到期</span></div>
+          <div class="todo-box warn" data-go="overdue"><b>${overdue}</b><span>已逾期未跟进</span></div>
+          <div class="todo-box" data-go="touched"><b>${touched}</b><span>已有跟进记录</span></div>
+        </div>
+        <div class="mini-note">在详情里填「下次跟进」日期，到期会自动进这里，以及左侧「⏰ 今日待跟进」「⚠ 已逾期」。</div>
+      </div>
+      <div class="card"><h3>近 7 天跟进动态</h3><div class="hint">最近写进来的跟进记录</div>
+        <div class="recent-list">${recent.length ? recent.map(x=>`<div class="recent-row"><i>${esc(x.t.slice(5))}</i><span title="${esc(x.n+'：'+x.c)}">${esc(x.c)}</span></div>`).join('')
+          : '<div style="font-size:12px;color:var(--txt3);padding:8px 0">最近 7 天还没有记录</div>'}</div>
+        <div class="mini-note">共 ${weekN} 条记录 · 涉及 ${weekCo.size} 家客户。记录只存在本机浏览器，记得定期备份。</div>
+      </div>
     </div>
     <div class="dash-tip"><b>怎么用这个看板：</b>先看「S + A 高潜力」总量，再从行业分布点进你负责的行业，配合顶部「潜力 / 大区」筛选把池子缩到几十家，然后逐条点开详情看「切入建议」。所有分布图和色块都能点，点完自动回到名单视图。</div>`;
 }
@@ -781,8 +982,9 @@ function renderDash(){
 function updateCrumb(n){
   const main = $('#crumb-main'), sub = $('#crumb-sub');
   if(!main) return;
-  const VIEWS = {dash:'总览看板', prio:'重点客户', todo:'今日待跟进', touched:'有跟进记录', deleted:'已删除'};
-  main.textContent = myView ? (VIEWS[myView]||'客户名单') : (filter.ch ? chName(filter.ch) : '全部客户');
+  const VIEWS = {dash:'总览看板', prio:'重点客户', todo:'今日待跟进', overdue:'已逾期', touched:'有跟进记录', deleted:'已删除'};
+  const sv = SAVED.find(v=>v.id===activeView);
+  main.textContent = sv ? sv.name : (myView ? (VIEWS[myView]||'客户名单') : (filter.ch ? chName(filter.ch) : '全部客户'));
   const bits = [];
   if(filter.sec) bits.push(filter.sec);
   if(filter.tier) bits.push('潜力 '+filter.tier+' 级');
@@ -922,6 +1124,8 @@ function openDrawer(id){
   $('#dw-remark').value = s.remark || '';
   $('#dw-log').value = '';
   renderTimeline(s);
+  renderExt();
+  renderTpl(r);
   $('#drawer').classList.add('open');
   $('#mask').classList.add('on');
 }
@@ -956,14 +1160,30 @@ function collectDrawer(){
 
 /* ================= 事件 ================= */
 $('#nav').addEventListener('click', e=>{
+  const dg = e.target.closest('[data-delgrp]');
+  if(dg){
+    const id = dg.dataset.delgrp, i = SAVED.findIndex(x=>x.id===id);
+    if(i < 0) return;
+    const v = SAVED[i];
+    SAVED.splice(i,1); saveViews(); if(activeView===id) activeView=''; render();
+    toast('已删除分组「' + v.name + '」', ()=>{ SAVED.splice(i,0,v); saveViews(); render(); toast('已恢复'); });
+    return;
+  }
+  if(e.target.closest('[data-addview]')){ openModal('#modal-view'); return; }
   const b = e.target.closest('.nav-item'); if(!b) return;
+  if(b.dataset.saved){
+    const v = SAVED.find(x=>x.id===b.dataset.saved);
+    if(v){ applyView(v); $('#side').classList.remove('open'); }
+    return;
+  }
+  clearActiveView();
   if(b.dataset.view){ myView = b.dataset.view; filter.ch=''; filter.sec=''; filter.status=''; }
   else { myView=''; filter.ch = b.dataset.ch||''; filter.sec = b.dataset.sec||''; filter.status=''; }
   $('#side').classList.remove('open');
   render();
 });
 
-function leaveDash(){ if(myView==='dash') myView=''; }
+function leaveDash(){ if(myView==='dash') myView=''; clearActiveView(); }
 
 $('#stats').addEventListener('click', e=>{
   const d = e.target.closest('.stat'); if(!d) return;
@@ -992,7 +1212,9 @@ $('#dash').addEventListener('click', e=>{
   else if(go==='reg') filter.reg = v;
   else if(go==='tier') filter.tier = v;
   else if(go==='status') filter.status = v;
+  else if(go==='todo' || go==='overdue' || go==='touched') myView = go;
   else { filter.q = v; $('#q').value = v; }
+  clearActiveView();
   if(go==='tier') $('#f-tier').value = v;
   if(go==='reg') $('#f-reg').value = v;
   if(go==='status') $('#f-status').value = v;
@@ -1006,6 +1228,7 @@ $('#btn-sort').addEventListener('click', e=>{
   let i = seq.indexOf(sortBy);
   i = (i + 1) % seq.length;
   sortBy = seq[i]; sortDir = 1;
+  clearActiveView();
   e.target.textContent = '排序：' + lb[sortBy] + (sortBy ? ' ↑' : '');
   render();
 });
@@ -1042,6 +1265,13 @@ $('#bulkbar').addEventListener('click', e=>{
   const act = b.dataset.bulk;
   if(act === 'clear'){ SEL.clear(); render(); return; }
   if(!SEL.size){ return; }
+  if(act === 'export'){ $('#ex-scope').value = 'selected'; openModal('#modal-export'); return; }
+  if(act === 'next'){
+    $('#nx-info').textContent = '已勾选 ' + SEL.size + ' 家客户，将统一设置下次跟进日期。';
+    $('#nx-date').value = '';
+    $('#nx-quick').querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));
+    openModal('#modal-next'); return;
+  }
   if(act === 'del'){
     const ids = [...SEL];
     ids.forEach(id=>{ DEL.add(id); SEL.delete(id); });
@@ -1178,7 +1408,13 @@ $('#btn-help').addEventListener('click', ()=>{
       <li><b>删除公司</b>：点行尾的 <b>✕</b>，或在详情里点「删除」，或勾选多家后点「删除所选」。删掉的会进左侧「🗑 已删除」，随时可以恢复，不会真的丢。</li>
       <li><b>导出</b>：导出 CSV 给同事或做汇报，已删除的不导出。</li>
       <li><b>自己加客户</b>：点顶部「＋ 新增公司」，自己跑出来的客户可以加进来，一样能跟进、打标、导出。</li>
-      <li><b>备份 / 恢复</b>：跟进记录只存在本机浏览器里。换电脑或清缓存前，到「导出 → 备份全部跟进数据」存成 JSON；新机器点「恢复备份」导入即可。</li>
+      <li><b>客户分组</b>：把常用的筛选组合（行业 + 潜力 + 大区 + 状态 + 关键词）点顶部「☆ 存为分组」存起来，左侧「我的分组」一键切回；分组只存条件，客户状态变了名单自动跟着变。点分组右边的 ✕ 可删除（能撤消）。</li>
+      <li><b>批量作业</b>：勾选多行后底部出现批量条，可批量改状态、设重点、<b>统一设定下次跟进日期</b>（支持明天 / 一周后等快捷选项）、导出所选、删除所选。设定日期会同时给每家写一条跟进记录。</li>
+      <li><b>已逾期</b>：左侧「⚠ 已逾期」把过了约定日期还没跟进的客户单独挑出来；看板「今日待办」卡也能直接点进去。</li>
+      <li><b>外部核查与话术</b>：点开客户详情，顶部可一键复制公司名、跳天眼查 / 企查查 / 国家企业信用信息公示系统 / 百度；写跟进记录时用快捷模板，或点「✍ 生成开场话术」按这家客户的切入方向生成一段可直接改的首次开口文本。</li>
+      <li><b>资料修正</b>：详情底部「编辑资料」可改正城市、业务、证据等字段；修改只存在本机、随备份一起带走，随时能「还原原始资料」。</li>
+      <li><b>快捷键</b>：<b>/</b> 或 <b>Ctrl/⌘ + K</b> 聚焦搜索，<b>Esc</b> 关闭抽屉 / 弹窗。</li>
+      <li><b>备份 / 恢复</b>：跟进记录、客户分组、资料修正、自定义公司、已删除列表都在本机浏览器里。换电脑或清缓存前，到「导出 → 备份全部跟进数据」存成 JSON；新机器点「恢复备份」导入即可。</li>
     </ul>
     <p style="margin-top:12px;color:var(--txt3);font-size:12px">共 ${DATA.total} 条，${CHAPTERS.length} 大行业、${new Set(DATA.rows.map(r=>r.s)).size} 个细分方向。城市列已按行政区划归一，清洗掉资质等级等脏值，剩余无法确认的标为「待核实」；潜力、类型、区域、来源、切入建议为规则自动评估，仅供排优先级参考。名单中凡是有工商注册承办主体的活动 IP，都已替换成公司全称；查不到承办主体的条目已单独归入附录、不进本表。签约前仍建议在国家企业信用信息公示系统复核。</p>`;
   openModal('#modal-help');
@@ -1192,6 +1428,8 @@ $('#ex-go').addEventListener('click', ()=>{
   else if(scope==='touched') list = list.filter(r=>isTouched(r.i));
   else if(scope==='prio') list = list.filter(r=>ST[r.i]&&ST[r.i].p===1);
   else if(scope==='custom') list = list.filter(r=>String(r.i).startsWith('u'));
+  else if(scope==='selected') list = list.filter(r=>SEL.has(r.i));
+  if(scope==='selected' && !list.length){ toast('还没有勾选任何条目'); return; }
   const head = ['公司/机构','城市','省份','大区','业务','证据/来源','行业','细分小节','潜力等级','客户类型','线索来源','切入建议','状态','优先级','下次跟进','联系人','备注','跟进记录数','跟进历史'];
   const SL = {new:'未跟进',contact:'已联系',quoting:'报价中',done:'已成交',drop:'已放弃'};
   const cell = v => '"' + String(v==null?'':v).replace(/"/g,'""') + '"';
@@ -1205,7 +1443,7 @@ $('#ex-go').addEventListener('click', ()=>{
   const blob = new Blob(['\ufeff'+lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = '机票客户名单_' + today() + '.csv';
+  a.download = '亨通_客户名单_' + today() + '.csv';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
   closeModal(); toast('已导出 ' + list.length + ' 条');
@@ -1233,11 +1471,11 @@ $('#ad-go').addEventListener('click', ()=>{
 
 /* ====== 备份 / 恢复 ====== */
 $('#bk-save').addEventListener('click', ()=>{
-  const pack = {v:1, at:today(), state:ST, deleted:[...DEL], custom:CUSTOM};
+  const pack = {v:2, at:today(), state:ST, deleted:[...DEL], custom:CUSTOM, views:SAVED, edits:EDITS};
   const blob = new Blob([JSON.stringify(pack, null, 1)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = '机票名单_跟进备份_' + today() + '.json';
+  a.download = '亨通_跟进备份_' + today() + '.json';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
   toast('已备份 ' + Object.keys(ST).length + ' 条跟进记录');
@@ -1251,11 +1489,20 @@ $('#bk-file').addEventListener('change', e=>{
     try{
       const p = JSON.parse(fr.result);
       if(!p || typeof p!=='object') throw new Error('格式不对');
-      const nState = Object.keys(p.state||{}).length, nDel = (p.deleted||[]).length, nCus = (p.custom||[]).length;
-      if(nState + nDel + nCus === 0) throw new Error('文件里没有数据');
-      if(!confirm(`将恢复：跟进记录 ${nState} 条、已删除 ${nDel} 条、自定义新增 ${nCus} 条。\n\n这会覆盖当前的跟进状态，确定继续？`)) return;
+      const nState = Object.keys(p.state||{}).length, nDel = (p.deleted||[]).length, nCus = (p.custom||[]).length,
+            nView = (p.views||[]).length, nEdit = Object.keys(p.edits||{}).length;
+      if(nState + nDel + nCus + nView + nEdit === 0) throw new Error('文件里没有数据');
+      if(!confirm(`将恢复：跟进记录 ${nState} 条、已删除 ${nDel} 条、自定义新增 ${nCus} 条、客户分组 ${nView} 个、资料修正 ${nEdit} 条。\n\n这会覆盖当前的跟进状态，确定继续？`)) return;
+      // 先撤掉旧的资料修正，避免残留覆盖
+      Object.keys(EDITS).forEach(id=>{
+        const o = ORIG[id]; if(!o) return;
+        const r = DATA.rows.find(x=>x.i===id); if(r) Object.assign(r, o);
+        const c = CUSTOM.find(x=>x.i===id); if(c) Object.assign(c, o);
+      });
       ST = p.state || {}; DEL = new Set(p.deleted||[]); CUSTOM = p.custom||[];
-      saveST(); saveDEL(); saveCUS(); mergeCUS(); renderNav(); render();
+      SAVED = p.views || []; EDITS = p.edits || {}; activeView = '';
+      saveST(); saveDEL(); saveCUS(); saveViews(); saveEdits();
+      mergeCUS(); applyEdits(); renderNav(); render();
       closeModal(); toast('恢复成功：' + nState + ' 条跟进记录');
     }catch(err){ toast('恢复失败：' + (err.message || '不是有效的备份文件')); }
     e.target.value = '';
@@ -1263,8 +1510,120 @@ $('#bk-file').addEventListener('change', e=>{
   fr.readAsText(f, 'utf-8');
 });
 
+/* ====== 客户分组（智能列表） ====== */
+$('#btn-saveview').addEventListener('click', ()=>{
+  $('#vw-name').value = '';
+  $('#vw-summary').textContent = viewSummary(currentView());
+  openModal('#modal-view'); setTimeout(()=>$('#vw-name').focus(), 50);
+});
+$('#vw-go').addEventListener('click', ()=>{
+  const name = $('#vw-name').value.trim();
+  if(!name){ toast('先给分组起个名字'); $('#vw-name').focus(); return; }
+  const v = currentView(); v.id = 'g'+Date.now().toString(36); v.name = name; v.at = today();
+  SAVED.push(v); saveViews(); activeView = v.id; closeModal(); render();
+  toast('已保存分组「' + name + '」');
+});
+
+/* ====== 批量设定下次跟进 ====== */
+$('#nx-quick').addEventListener('click', e=>{
+  const b = e.target.closest('[data-d]'); if(!b) return;
+  const d = new Date(); d.setDate(d.getDate() + (+b.dataset.d));
+  $('#nx-date').value = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  $('#nx-quick').querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');
+});
+$('#nx-go').addEventListener('click', ()=>{
+  const date = $('#nx-date').value;
+  if(!date){ toast('先选一个日期'); return; }
+  let n = 0;
+  SEL.forEach(id=>{
+    const s = rec(id);
+    if(s.st==='done' || s.st==='drop') return;
+    s.next = date;
+    s.logs.push({t:today(), c:'约定 ' + date + ' 再次跟进'});
+    n++;
+  });
+  saveST(); closeModal(); render(); toast('已给 ' + n + ' 家设定 ' + date + ' 跟进');
+});
+
+/* ====== 客户详情：外部核查 / 话术模板 / 资料修正 ====== */
+function renderExt(){
+  const r = DATA.rows.find(x=>x.i===curId); if(!r) return;
+  const q = encodeURIComponent(r.n);
+  $('#dw-ext').innerHTML =
+    `<button class="ext-btn" data-ext="copy">📋 复制公司名</button>` +
+    `<a class="ext-btn" href="https://www.tianyancha.com/search?key=${q}" target="_blank" rel="noopener noreferrer">🔍 天眼查</a>` +
+    `<a class="ext-btn" href="https://www.qcc.com/web/search?key=${q}" target="_blank" rel="noopener noreferrer">🔎 企查查</a>` +
+    `<a class="ext-btn" href="https://www.gsxt.gov.cn/index.html" target="_blank" rel="noopener noreferrer">🏛 信用公示</a>` +
+    `<a class="ext-btn" href="https://www.baidu.com/s?wd=${q}" target="_blank" rel="noopener noreferrer">🌐 百度一下</a>`;
+}
+function copyName(txt){
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt); toast('已复制公司名'); }
+    else {
+      const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta);
+      ta.select(); document.execCommand('copy'); ta.remove(); toast('已复制公司名');
+    }
+  }catch(e){ toast('复制失败，请手动选中公司名'); }
+}
+$('#dw-ext').addEventListener('click', e=>{
+  const b = e.target.closest('[data-ext="copy"]'); if(!b || !curId) return;
+  const r = DATA.rows.find(x=>x.i===curId); if(r) copyName(r.n);
+});
+
+const TPL = [
+  ['首次触达','首次联系，介绍企业团队机票 / 差旅统筹服务，确认对方全年活动与出行计划。'],
+  ['已发方案','已发送服务方案与报价，等待对方反馈。'],
+  ['报价沟通','就价格与服务条款沟通，对方较关注预算与出票时效。'],
+  ['约定复访','已约定下次沟通时间，需继续跟进决策人。'],
+  ['暂缓 / 拒绝','当前无需求或已有固定供应商，暂缓跟进。']
+];
+let openerText = '';
+function renderTpl(r){
+  const city = r.c && r.c!=='待核实' ? r.c : '';
+  openerText = `您好，了解到贵司${city?'在'+city:''}有不少会议 / 活动出行安排，我们专门做企业团队机票与差旅统筹（异地参会、巡演、赛事团都做）。想请教一下今年大概有多少场次、主要飞哪些城市？我可以先按贵司的节奏给一版年度框架和报价，方便您对比。\n【本客户切入方向】${r.adv||'先确认办活动频次与城市分布，再决定谈单项目还是年度框架。'}`;
+  $('#dw-tpl').innerHTML = `<button class="tpl-chip hl" data-tpl="__opener__">✍ 生成开场话术</button>` +
+    TPL.map(([lb,txt],i)=>`<button class="tpl-chip" data-tpl="${i}" title="${esc(txt)}">${lb}</button>`).join('');
+}
+$('#dw-tpl').addEventListener('click', e=>{
+  const b = e.target.closest('[data-tpl]'); if(!b) return;
+  const k = b.dataset.tpl;
+  $('#dw-log').value = k==='__opener__' ? openerText : (TPL[+k]||['',''])[1];
+  $('#dw-log').focus();
+  toast('已填入，改完点「保存记录」');
+});
+
+$('#dw-edit').addEventListener('click', ()=>{
+  if(!curId) return;
+  const r = DATA.rows.find(x=>x.i===curId); if(!r) return;
+  $('#ed-name').value = r.n; $('#ed-city').value = r.c||'';
+  $('#ed-biz').value = r.b||''; $('#ed-ev').value = r.e||'';
+  openModal('#modal-edit');
+});
+$('#ed-go').addEventListener('click', ()=>{
+  if(!curId) return;
+  const id = curId, n = $('#ed-name').value.trim();
+  if(n.length < 3){ toast('公司全称至少 3 个字'); return; }
+  EDITS[id] = {n:n, c:$('#ed-city').value.trim(), b:$('#ed-biz').value.trim(), e:$('#ed-ev').value.trim()};
+  saveEdits(); applyEdits(); closeModal(); render();
+  if($('#drawer').classList.contains('open')) openDrawer(id);
+  toast('资料已更新');
+});
+$('#ed-reset').addEventListener('click', ()=>{
+  if(!curId) return;
+  const id = curId, o = ORIG[id]; if(!o){ toast('没有原始资料记录'); return; }
+  delete EDITS[id]; saveEdits();
+  const r = DATA.rows.find(x=>x.i===id); if(r) Object.assign(r, o);
+  const c = CUSTOM.find(x=>x.i===id); if(c) Object.assign(c, o);
+  closeModal(); render(); if($('#drawer').classList.contains('open')) openDrawer(id);
+  toast('已还原为原始资料');
+});
+
 /* 键盘 */
 document.addEventListener('keydown', e=>{
+  if((e.ctrlKey || e.metaKey) && e.key && e.key.toLowerCase()==='k'){
+    e.preventDefault(); $('#q').focus(); $('#q').select();
+  }
   if(e.key==='/' && document.activeElement.tagName!=='INPUT' && document.activeElement.tagName!=='TEXTAREA'){
     e.preventDefault(); $('#q').focus();
   }
@@ -1297,6 +1656,10 @@ $('#lock-pw').addEventListener('keydown', e=>{ if(e.key === 'Enter') checkPw(); 
 function boot(){
   loadST();
   loadDEL();
+  loadViews();
+  snapshot();
+  loadEdits();
+  applyEdits();
   const fr = $('#f-reg');
   if(fr){
     const regs = [...new Set(DATA.rows.map(r=>r.reg).filter(x=>x && x!=='待核实'))].sort((a,b)=>a.localeCompare(b,'zh'));
