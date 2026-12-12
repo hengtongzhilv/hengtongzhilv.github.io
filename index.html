@@ -1411,7 +1411,7 @@ $('#btn-help').addEventListener('click', ()=>{
       <li><b>客户分组</b>：把常用的筛选组合（行业 + 潜力 + 大区 + 状态 + 关键词）点顶部「☆ 存为分组」存起来，左侧「我的分组」一键切回；分组只存条件，客户状态变了名单自动跟着变。点分组右边的 ✕ 可删除（能撤消）。</li>
       <li><b>批量作业</b>：勾选多行后底部出现批量条，可批量改状态、设重点、<b>统一设定下次跟进日期</b>（支持明天 / 一周后等快捷选项）、导出所选、删除所选。设定日期会同时给每家写一条跟进记录。</li>
       <li><b>已逾期</b>：左侧「⚠ 已逾期」把过了约定日期还没跟进的客户单独挑出来；看板「今日待办」卡也能直接点进去。</li>
-      <li><b>外部核查与话术</b>：点开客户详情，顶部可一键复制公司名、跳天眼查 / 企查查 / 国家企业信用信息公示系统 / 百度；写跟进记录时用快捷模板，或点「✍ 生成开场话术」按这家客户的切入方向生成一段可直接改的首次开口文本。</li>
+      <li><b>外部核查与话术</b>：点开客户详情，顶部可一键复制公司名、跳天眼查 / 企查查 / 启信宝 / 国家企业信用信息公示系统 / 百度；写跟进记录时用快捷模板，或点「✍ 生成开场话术」按这家客户的切入方向生成一段可直接改的首次开口文本。</li>
       <li><b>资料修正</b>：详情底部「编辑资料」可改正城市、业务、证据等字段；修改只存在本机、随备份一起带走，随时能「还原原始资料」。</li>
       <li><b>快捷键</b>：<b>/</b> 或 <b>Ctrl/⌘ + K</b> 聚焦搜索，<b>Esc</b> 关闭抽屉 / 弹窗。</li>
       <li><b>备份 / 恢复</b>：跟进记录、客户分组、资料修正、自定义公司、已删除列表都在本机浏览器里。换电脑或清缓存前，到「导出 → 备份全部跟进数据」存成 JSON；新机器点「恢复备份」导入即可。</li>
@@ -1554,6 +1554,7 @@ function renderExt(){
     `<button class="ext-btn" data-ext="copy">📋 复制公司名</button>` +
     `<a class="ext-btn" href="https://www.tianyancha.com/search?key=${q}" target="_blank" rel="noopener noreferrer">🔍 天眼查</a>` +
     `<a class="ext-btn" href="https://www.qcc.com/web/search?key=${q}" target="_blank" rel="noopener noreferrer">🔎 企查查</a>` +
+    `<a class="ext-btn" href="https://www.qixin.com/search?key=${q}" target="_blank" rel="noopener noreferrer">📇 启信宝</a>` +
     `<a class="ext-btn" href="https://www.gsxt.gov.cn/index.html" target="_blank" rel="noopener noreferrer">🏛 信用公示</a>` +
     `<a class="ext-btn" href="https://www.baidu.com/s?wd=${q}" target="_blank" rel="noopener noreferrer">🌐 百度一下</a>`;
 }
