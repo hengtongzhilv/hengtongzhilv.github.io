@@ -343,9 +343,29 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
 .nav-item .grp-del:hover{color:var(--red)}
 .nav-item.view-item.on{background:var(--brand-bg);color:var(--brand)}
 .nav-item .cnt.warn{color:var(--red)}
-.ext-links{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--line2)}
-.ext-btn{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:11.5px;color:var(--txt2);text-decoration:none}
+.ext-box{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:16px;background:#fbfcfe}
+.ext-hd{display:flex;align-items:center;gap:8px;margin-bottom:2px}
+.ext-hd b{font-size:12px;font-weight:650;color:var(--txt2)}
+.ext-cfg{margin-left:auto;border:none;background:none;color:var(--txt3);font-size:11.5px;cursor:pointer;padding:2px 6px;border-radius:6px}
+.ext-cfg:hover{background:var(--brand-bg);color:var(--brand)}
+.ext-links{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 2px}
+.ext-grp{width:100%;font-size:10.5px;color:var(--txt3);margin:8px 0 5px;letter-spacing:.4px}
+.ext-btn{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:11.5px;color:var(--txt2);text-decoration:none;cursor:pointer}
 .ext-btn:hover{border-color:var(--brand);color:var(--brand);background:var(--brand-bg)}
+.ext-btn.hl{background:var(--brand-bg);border-color:#cbdcff;color:var(--brand);font-weight:600}
+.cfg-list{max-height:250px;overflow-y:auto;border:1px solid var(--line);border-radius:9px;padding:4px 11px 9px;background:#fff}
+.cfg-grp{font-size:10.5px;color:var(--txt3);margin:10px 0 4px;letter-spacing:.4px}
+.cfg-item{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:3px 2px;color:var(--txt2)}
+.cfg-item input{accent-color:var(--brand)}
+.cfg-x{margin-left:auto;border:none;background:none;color:var(--txt3);font-size:12px;cursor:pointer;padding:0 4px}
+.cfg-x:hover{color:var(--red)}
+.ck-pill{font-size:11px;color:var(--txt3);background:#f1f4f9;border-radius:6px;padding:2px 5px;white-space:nowrap}
+.ck-card{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.ck-step{flex:1;min-width:62px;text-align:center;padding:9px 3px;border-radius:8px;background:var(--line2);cursor:pointer;border:1px solid transparent}
+.ck-step:hover{border-color:var(--brand);background:var(--brand-bg)}
+.ck-step b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+.ck-step span{font-size:10px;color:var(--txt3)}
+.ck-tip{font-size:11.5px;color:var(--txt3);margin-top:10px;line-height:1.6}
 .tpl-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
 .tpl-chip{padding:3px 9px;border:1px dashed #d7dfea;border-radius:20px;background:#fff;font-size:11.5px;color:var(--txt2)}
 .tpl-chip:hover{border-style:solid;border-color:var(--brand);color:var(--brand);background:var(--brand-bg)}
@@ -438,6 +458,8 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
       <button class="btn sm" data-bulk="drop">标记已放弃</button>
       <button class="btn sm" data-bulk="prio">设为重点</button>
       <button class="btn sm" data-bulk="next">设下次跟进</button>
+      <button class="btn sm" data-bulk="check">标记已核查</button>
+      <button class="btn sm" data-bulk="intel">导出核查清单</button>
       <button class="btn sm" data-bulk="export">导出所选</button>
       <button class="btn sm danger" data-bulk="del">删除所选</button>
       <button class="btn sm ghost" data-bulk="clear">取消选择</button>
@@ -473,7 +495,11 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
     <div class="meta" id="dw-meta"></div>
   </div>
   <div class="dw-body">
-    <div class="ext-links" id="dw-ext"></div>
+    <div class="ext-box" id="dw-ext"></div>
+    <div class="field">
+      <label>核查进度 <span id="dw-ckcnt" style="font-weight:400"></span></label>
+      <div class="chips" id="dw-check"></div>
+    </div>
     <div class="profile" id="dw-profile"></div>
     <div class="field">
       <label>跟进状态</label>
@@ -632,6 +658,24 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
   </div>
 </div>
 
+<div class="modal" id="modal-extcfg">
+  <div class="modal-hd">配置核查渠道 <button class="btn ghost sm" data-close>✕</button></div>
+  <div class="modal-bd">
+    <p style="color:var(--txt3);font-size:12px">勾选要在客户详情里显示的渠道。链接会自动带上当前客户的公司全称；自定义渠道用 <b>{q}</b> 代表公司名（会自动做网址编码）。</p>
+    <div class="cfg-list" id="cfg-list"></div>
+    <div class="field" style="margin-top:14px">
+      <label>添加自定义渠道</label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <input id="cfg-name" placeholder="渠道名称，如：行业展会网" style="flex:1;min-width:120px">
+        <input id="cfg-url" placeholder="https://…?kw={q}" style="flex:2;min-width:220px">
+        <button class="btn sm" id="cfg-add">＋ 添加</button>
+      </div>
+      <p style="color:var(--txt3);font-size:11px;margin:6px 0 0">配置保存在本机、随备份一起带走。</p>
+    </div>
+  </div>
+  <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn primary" id="cfg-save">保存配置</button></div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -691,6 +735,45 @@ function applyEdits(){
   });
 }
 
+/* ====== 情报核查渠道 + 核查进度 ====== */
+const EXT_KEY = 'airlist_extcfg_v1';
+const CHECKS = [['gs','工商已核实'], ['ct','找到联系人'], ['ev','查到活动计划'], ['op','已发首次开口']];
+const EXT_GROUPS = ['工商核验','找人与招聘','活动与新闻','上门与地图','自定义'];
+const EXT_CHANNELS = [
+  {id:'tyc',   g:'工商核验',   n:'天眼查',     ic:'🔍', u:'https://www.tianyancha.com/search?key={q}'},
+  {id:'qcc',   g:'工商核验',   n:'企查查',     ic:'🔎', u:'https://www.qcc.com/web/search?key={q}'},
+  {id:'qxb',   g:'工商核验',   n:'启信宝',     ic:'📇', u:'https://www.qixin.com/search?key={q}'},
+  {id:'aqc',   g:'工商核验',   n:'爱企查',     ic:'🔆', u:'https://aiqicha.baidu.com/s?q={q}'},
+  {id:'gsxt',  g:'工商核验',   n:'国家信用公示', ic:'🏛', u:'https://www.gsxt.gov.cn/index.html'},
+  {id:'zhipin',g:'找人与招聘', n:'BOSS直聘',   ic:'💼', u:'https://www.zhipin.com/web/geek/job?query={q}'},
+  {id:'liepin',g:'找人与招聘', n:'猎聘',       ic:'🧑‍💼', u:'https://www.liepin.com/zhaopin/?key={q}'},
+  {id:'findct',g:'找人与招聘', n:'找联系人',   ic:'📞', u:'https://www.baidu.com/s?wd={q}+联系人+会务+负责人'},
+  {id:'baidu', g:'活动与新闻', n:'百度一下',   ic:'🌐', u:'https://www.baidu.com/s?wd={q}'},
+  {id:'news',  g:'活动与新闻', n:'百度资讯',   ic:'📰', u:'https://www.baidu.com/s?tn=news&wd={q}+会议+年会+活动'},
+  {id:'wx',    g:'活动与新闻', n:'微信文章',   ic:'💬', u:'https://weixin.sogou.com/weixin?type=2&query={q}+活动'},
+  {id:'plan',  g:'活动与新闻', n:'找活动计划', ic:'🗓', u:'https://www.baidu.com/s?wd={q}+会议+活动+计划'},
+  {id:'amap',  g:'上门与地图', n:'高德地图',   ic:'📍', u:'https://www.amap.com/search?query={q}'},
+  {id:'bmap',  g:'上门与地图', n:'百度地图',   ic:'🗺', u:'https://map.baidu.com/search/{q}'}
+];
+let EXTCFG = {off:[], custom:[]};
+function loadExtCfg(){
+  try{
+    const p = JSON.parse(localStorage.getItem(EXT_KEY) || '{}') || {};
+    EXTCFG = {off: Array.isArray(p.off)?p.off:[], custom: Array.isArray(p.custom)?p.custom:[]};
+  }catch(e){ EXTCFG = {off:[], custom:[]}; }
+}
+function saveExtCfg(){
+  try{ localStorage.setItem(EXT_KEY, JSON.stringify(EXTCFG)); }catch(e){ toast('本地存储写入失败'); }
+}
+function allChannels(){ return EXT_CHANNELS.concat(EXTCFG.custom); }
+function chanOn(c){ return EXTCFG.off.indexOf(c.id) < 0; }
+function chanUrl(c, name){ return c.u.replace(/\{q\}/g, encodeURIComponent(name)); }
+function checksOf(id){ const s = ST[id]; return (s && Array.isArray(s.checks)) ? s.checks : []; }
+function checkNames(id){
+  const cs = checksOf(id);
+  return CHECKS.filter(x=>cs.indexOf(x[0])>=0).map(x=>x[1]).join(' / ');
+}
+
 /* ====== 保存的客户分组（智能列表） ====== */
 const VIEW_KEY = 'airlist_views_v1';
 let SAVED = [];
@@ -701,7 +784,8 @@ function loadViews(){
 function saveViews(){
   try{ localStorage.setItem(VIEW_KEY, JSON.stringify(SAVED)); }catch(e){ toast('本地存储写入失败'); }
 }
-const VIEW_NAMES = {dash:'总览看板',prio:'重点客户',todo:'今日待跟进',overdue:'已逾期',touched:'有跟进记录',deleted:'已删除'};
+const VIEW_NAMES = {dash:'总览看板',prio:'重点客户',todo:'今日待跟进',overdue:'已逾期',touched:'有跟进记录',deleted:'已删除',
+  ck_none:'待核查', ck_gs:'工商已核实', ck_ct:'已找到联系人', ck_ev:'已查到活动计划', ck_op:'已发首次开口'};
 function currentView(){
   return {f:Object.assign({}, filter), myView:myView, sortBy:sortBy, sortDir:sortDir};
 }
@@ -754,14 +838,15 @@ function saveST(){
   catch(e){ toast('本地存储写入失败，可能是浏览器隐私模式'); }
 }
 function rec(id){
-  if(!ST[id]) ST[id] = {st:'new', p:0, next:'', contact:'', remark:'', logs:[]};
+  if(!ST[id]) ST[id] = {st:'new', p:0, next:'', contact:'', remark:'', logs:[], checks:[]};
   if(!ST[id].logs) ST[id].logs = [];
+  if(!ST[id].checks) ST[id].checks = [];
   return ST[id];
 }
 function isTouched(id){
   const r = ST[id];
   if(!r) return false;
-  return (r.st && r.st!=='new') || r.p===1 || (r.logs&&r.logs.length) || r.remark || r.contact || r.next;
+  return (r.st && r.st!=='new') || r.p===1 || (r.logs&&r.logs.length) || r.remark || r.contact || r.next || (r.checks&&r.checks.length);
 }
 
 /* ================= 工具 ================= */
@@ -834,6 +919,8 @@ function renderNav(){
   h += `<button class="nav-item ${myView==='todo'?'on':''}" data-view="todo"><span>⏰ 今日待跟进</span><span class="cnt">${dueCount()}</span></button>`;
   h += `<button class="nav-item ${myView==='overdue'?'on':''}" data-view="overdue"><span>⚠ 已逾期</span><span class="cnt ${overdueCount()?'warn':''}">${overdueCount()}</span></button>`;
   h += `<button class="nav-item ${myView==='touched'?'on':''}" data-view="touched"><span>有跟进记录</span><span class="cnt">${DATA.rows.filter(r=>isTouched(r.i)).length}</span></button>`;
+  h += `<button class="nav-item ${myView==='ck_none'?'on':''}" data-view="ck_none"><span>🔎 待核查</span><span class="cnt">${DATA.rows.filter(r=>!DEL.has(r.i)&&checksOf(r.i).indexOf('gs')<0).length}</span></button>`;
+  h += `<button class="nav-item ${myView==='ck_gs'?'on':''}" data-view="ck_gs"><span>✅ 已核查</span><span class="cnt">${DATA.rows.filter(r=>!DEL.has(r.i)&&checksOf(r.i).indexOf('gs')>=0).length}</span></button>`;
   const delN = DEL.size;
   h += `<button class="nav-item ${myView==='deleted'?'on':''}" data-view="deleted"><span>🗑 已删除</span><span class="cnt">${delN}</span></button>`;
   nav.innerHTML = h;
@@ -883,6 +970,11 @@ function baseFiltered(){
     if(myView==='touched' && !isTouched(r.i)) return false;
     if(myView==='todo'){ const s=ST[r.i]; if(!(s&&s.next&&s.next<=today()&&s.st!=='done'&&s.st!=='drop')) return false; }
     if(myView==='overdue'){ const s=ST[r.i]; if(!(s&&s.next&&s.next<today()&&s.st!=='done'&&s.st!=='drop')) return false; }
+    if(myView.indexOf('ck_')===0){
+      const k = myView.slice(3), cs = checksOf(r.i);
+      if(k==='none'){ if(cs.indexOf('gs')>=0) return false; }
+      else if(cs.indexOf(k)<0) return false;
+    }
     return true;
   });
 }
@@ -920,6 +1012,9 @@ function renderDash(){
   const tiers = ['S','A','B','C'].map(t=>[t, cnt(r=>r.tier===t)]);
   const sts = [['new','未跟进'],['contact','已联系'],['quoting','报价中'],['done','已成交'],['drop','已放弃']]
     .map(([k,lb])=>[lb, cnt(r=>{const s=ST[r.i]; return (s?s.st:'new')===k;}), k]);
+  // 核查进度
+  const ckCnt = k => active.filter(r=>checksOf(r.i).indexOf(k)>=0).length;
+  const noGs = active.filter(r=>checksOf(r.i).indexOf('gs')<0).length;
   // 待办与近 7 天跟进动态
   const t = today();
   const dueToday = cnt(r=>{const s=ST[r.i]; return s && s.next && s.next<=t && s.st!=='done' && s.st!=='drop';});
@@ -962,6 +1057,13 @@ function renderDash(){
       ${barBlock('客户类型','按自动归类统计 · 点条目搜索该类型', types, 'type', 'purple')}
       ${barBlock('城市 TOP 10','按注册地 / 依据文本归一 · 点条目搜索该城市', cityTop, 'city', 'green')}
       ${barBlock('数据来源','线索出处分布', srcs, 'src', '')}
+      <div class="card"><h3>核查进度</h3><div class="hint">点数字直接进入对应客户池 · 外部核查做完顺手打勾</div>
+        <div class="ck-card">
+          ${CHECKS.map(([k,lb])=>`<div class="ck-step" data-go="check" data-v="${k}"><b>${ckCnt(k)}</b><span>${lb}</span></div>`).join('')}
+          <div class="ck-step" data-go="check" data-v="none"><b>${noGs}</b><span>待核查</span></div>
+        </div>
+        <div class="ck-tip">已完成工商核实 ${ckCnt('gs')} / ${active.length} 家（${(ckCnt('gs')/active.length*100).toFixed(1)}%）。在客户详情「核查进度」里打勾，或勾选多行点「标记已核查」。</div>
+      </div>
       <div class="card"><h3>今日待办</h3><div class="hint">点数字直接进入对应客户池</div>
         <div class="todo-card">
           <div class="todo-box" data-go="todo"><b>${dueToday}</b><span>今日 / 已到期</span></div>
@@ -982,7 +1084,8 @@ function renderDash(){
 function updateCrumb(n){
   const main = $('#crumb-main'), sub = $('#crumb-sub');
   if(!main) return;
-  const VIEWS = {dash:'总览看板', prio:'重点客户', todo:'今日待跟进', overdue:'已逾期', touched:'有跟进记录', deleted:'已删除'};
+  const VIEWS = Object.assign({dash:'总览看板', prio:'重点客户', todo:'今日待跟进', overdue:'已逾期', touched:'有跟进记录', deleted:'已删除'},
+    {ck_none:'待核查', ck_gs:'工商已核实', ck_ct:'已找到联系人', ck_ev:'已查到活动计划', ck_op:'已发首次开口'});
   const sv = SAVED.find(v=>v.id===activeView);
   main.textContent = sv ? sv.name : (myView ? (VIEWS[myView]||'客户名单') : (filter.ch ? chName(filter.ch) : '全部客户'));
   const bits = [];
@@ -1052,6 +1155,7 @@ function render(){
     const st = s.st||'new';
     const logs = (s.logs||[]).length;
     const hasRem = !!s.remark;
+    const ckn = checksOf(r.i).length;
     const due = s.next && s.next<=today() && st!=='done' && st!=='drop';
     const gone = DEL.has(r.i);
     return `<tr class="${gone?'st-gone':(st==='done'?'st-done':st==='drop'?'st-drop':'')}" data-id="${r.i}">
@@ -1071,6 +1175,7 @@ function render(){
         ${gone ? `<button class="pill restore" data-restore="${r.i}">↩ 恢复</button>`
                : `${logs?`<span class="pill note">💬 ${logs}</span>`:''}
         ${hasRem?`<span class="pill has" title="有备注">📝</span>`:''}
+        ${ckn?`<span class="ck-pill" title="核查进度：${esc(checkNames(r.i))}">🔎 ${ckn}/4</span>`:''}
         <span class="pill star ${s.p===1?'on':''}" data-star="${r.i}" title="标记重点">${s.p===1?'★':'☆'}</span>
         <button class="pill del" data-del-row="${r.i}" title="从名单移除">✕</button>`}
       </div></td>
@@ -1119,6 +1224,7 @@ function openDrawer(id){
     <div class="profile-adv"><b>切入建议</b>${esc(r.adv||'先确认办活动频次与城市分布，再决定谈单项目还是年度框架。')}</div>`;
   $('#dw-status').querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', b.dataset.v===(s.st||'new')));
   $('#dw-prio').querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', +b.dataset.v===(s.p||0)));
+  renderChecks();
   $('#dw-next').value = s.next || '';
   $('#dw-contact').value = s.contact || '';
   $('#dw-remark').value = s.remark || '';
@@ -1128,6 +1234,16 @@ function openDrawer(id){
   renderTpl(r);
   $('#drawer').classList.add('open');
   $('#mask').classList.add('on');
+}
+function renderChecks(){
+  const cs = checksOf(curId);
+  $('#dw-check').innerHTML = CHECKS.map(([k,lb])=>
+    `<button class="chip ${cs.indexOf(k)>=0?'on':''}" data-ckv="${k}">✓ ${lb}</button>`).join('');
+  $('#dw-ckcnt').textContent = cs.length ? `(${cs.length}/${CHECKS.length} 已完成)` : '';
+}
+function updateCheckCnt(){
+  const n = $('#dw-check').querySelectorAll('.chip.on').length;
+  $('#dw-ckcnt').textContent = n ? `(${n}/${CHECKS.length} 已完成)` : '';
 }
 function renderTimeline(s){
   const logs = (s.logs||[]).slice().reverse();
@@ -1156,6 +1272,7 @@ function collectDrawer(){
   s.next = $('#dw-next').value;
   s.contact = $('#dw-contact').value.trim();
   s.remark = $('#dw-remark').value.trim();
+  s.checks = [...$('#dw-check').querySelectorAll('.chip.on')].map(b=>b.dataset.ckv);
 }
 
 /* ================= 事件 ================= */
@@ -1213,6 +1330,7 @@ $('#dash').addEventListener('click', e=>{
   else if(go==='tier') filter.tier = v;
   else if(go==='status') filter.status = v;
   else if(go==='todo' || go==='overdue' || go==='touched') myView = go;
+  else if(go==='check') myView = 'ck_' + v;
   else { filter.q = v; $('#q').value = v; }
   clearActiveView();
   if(go==='tier') $('#f-tier').value = v;
@@ -1272,6 +1390,13 @@ $('#bulkbar').addEventListener('click', e=>{
     $('#nx-quick').querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));
     openModal('#modal-next'); return;
   }
+  if(act === 'check'){
+    let n = 0;
+    SEL.forEach(id=>{ const s = rec(id); if(s.checks.indexOf('gs')<0){ s.checks.push('gs'); n++; } });
+    saveST(); render(); toast('已给 ' + n + ' 家标记「工商已核实」');
+    return;
+  }
+  if(act === 'intel'){ exportIntel(); return; }
   if(act === 'del'){
     const ids = [...SEL];
     ids.forEach(id=>{ DEL.add(id); SEL.delete(id); });
@@ -1336,6 +1461,12 @@ $('#dw-timeline').addEventListener('click', e=>{
   // 删除该时间戳的最后一条
   for(let i=s.logs.length-1;i>=0;i--){ if(s.logs[i].t===t){ s.logs.splice(i,1); break; } }
   saveST(); renderTimeline(s); render(); toast('已删除该条记录');
+});
+
+$('#dw-check').addEventListener('click', e=>{
+  const b = e.target.closest('.chip'); if(!b) return;
+  b.classList.toggle('on');
+  updateCheckCnt();
 });
 
 $('#dw-status').addEventListener('click', e=>{
@@ -1411,7 +1542,10 @@ $('#btn-help').addEventListener('click', ()=>{
       <li><b>客户分组</b>：把常用的筛选组合（行业 + 潜力 + 大区 + 状态 + 关键词）点顶部「☆ 存为分组」存起来，左侧「我的分组」一键切回；分组只存条件，客户状态变了名单自动跟着变。点分组右边的 ✕ 可删除（能撤消）。</li>
       <li><b>批量作业</b>：勾选多行后底部出现批量条，可批量改状态、设重点、<b>统一设定下次跟进日期</b>（支持明天 / 一周后等快捷选项）、导出所选、删除所选。设定日期会同时给每家写一条跟进记录。</li>
       <li><b>已逾期</b>：左侧「⚠ 已逾期」把过了约定日期还没跟进的客户单独挑出来；看板「今日待办」卡也能直接点进去。</li>
-      <li><b>外部核查与话术</b>：点开客户详情，顶部可一键复制公司名、跳天眼查 / 企查查 / 启信宝 / 国家企业信用信息公示系统 / 百度；写跟进记录时用快捷模板，或点「✍ 生成开场话术」按这家客户的切入方向生成一段可直接改的首次开口文本。</li>
+      <li><b>情报核查作战台</b>：点开客户详情，顶部按「工商核验 / 找人与招聘 / 活动与新闻 / 上门与地图」分好组，所有链接自动带当前公司全称，一键跳天眼查、企查查、启信宝、爱企查、国家信用公示、BOSS直聘、猎聘、百度资讯、微信文章、高德 / 百度地图等。点「⚙ 配置渠道」勾选要显示的渠道，也能加自定义渠道（链接里用 <b>{q}</b> 代表公司名）。</li>
+      <li><b>作战包与核查进度</b>：「📦 复制作战包」把公司名、城市、潜力、切入建议、开场话术和三大工商核查链接合成一段文本，直接粘微信 / 邮件；核查做完在「核查进度」打勾（工商已核实 / 找到联系人 / 查到活动计划 / 已发首次开口），左侧「🔎 待核查」「✅ 已核查」和看板「核查进度」卡会同步。</li>
+      <li><b>批量核查</b>：勾选一批当天要打的客户，点批量条「导出核查清单」得到带各平台链接的 CSV；「标记已核查」可一次给多家打上工商已核实。</li>
+      <li><b>话术模板</b>：写跟进记录时用快捷模板，或点「✍ 生成开场话术」按这家客户的切入方向生成一段可直接改的首次开口文本。</li>
       <li><b>资料修正</b>：详情底部「编辑资料」可改正城市、业务、证据等字段；修改只存在本机、随备份一起带走，随时能「还原原始资料」。</li>
       <li><b>快捷键</b>：<b>/</b> 或 <b>Ctrl/⌘ + K</b> 聚焦搜索，<b>Esc</b> 关闭抽屉 / 弹窗。</li>
       <li><b>备份 / 恢复</b>：跟进记录、客户分组、资料修正、自定义公司、已删除列表都在本机浏览器里。换电脑或清缓存前，到「导出 → 备份全部跟进数据」存成 JSON；新机器点「恢复备份」导入即可。</li>
@@ -1430,7 +1564,7 @@ $('#ex-go').addEventListener('click', ()=>{
   else if(scope==='custom') list = list.filter(r=>String(r.i).startsWith('u'));
   else if(scope==='selected') list = list.filter(r=>SEL.has(r.i));
   if(scope==='selected' && !list.length){ toast('还没有勾选任何条目'); return; }
-  const head = ['公司/机构','城市','省份','大区','业务','证据/来源','行业','细分小节','潜力等级','客户类型','线索来源','切入建议','状态','优先级','下次跟进','联系人','备注','跟进记录数','跟进历史'];
+  const head = ['公司/机构','城市','省份','大区','业务','证据/来源','行业','细分小节','潜力等级','客户类型','线索来源','切入建议','状态','优先级','下次跟进','联系人','备注','核查进度','跟进记录数','跟进历史'];
   const SL = {new:'未跟进',contact:'已联系',quoting:'报价中',done:'已成交',drop:'已放弃'};
   const cell = v => '"' + String(v==null?'':v).replace(/"/g,'""') + '"';
   const lines = [head.map(cell).join(',')];
@@ -1438,16 +1572,35 @@ $('#ex-go').addEventListener('click', ()=>{
     const s = ST[r.i] || {};
     const logs = (s.logs||[]).map(l=>`${l.t} ${l.c}`).join(' | ');
     lines.push([r.n, r.c, r.prov||'', r.reg||'', r.b, r.e, chName(r.h), r.s, r.tier||'', r.type||'', r.src||'', r.adv||'',
-                SL[s.st||'new'], s.p===1?'重点':'', s.next||'', s.contact||'', s.remark||'', (s.logs||[]).length, logs].map(cell).join(','));
+                SL[s.st||'new'], s.p===1?'重点':'', s.next||'', s.contact||'', s.remark||'', checkNames(r.i), (s.logs||[]).length, logs].map(cell).join(','));
   });
+  downloadCSV(lines, '亨通_客户名单_' + today() + '.csv');
+  closeModal(); toast('已导出 ' + list.length + ' 条');
+});
+function downloadCSV(lines, filename){
   const blob = new Blob(['\ufeff'+lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = '亨通_客户名单_' + today() + '.csv';
+  a.download = filename;
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
-  closeModal(); toast('已导出 ' + list.length + ' 条');
-});
+}
+/* 勾选一批客户 → 导出带核查链接的作业清单 */
+function exportIntel(){
+  const ids = [...SEL].filter(id=>!DEL.has(id));
+  if(!ids.length){ toast('还没有勾选任何条目'); return; }
+  const cell = v => '"' + String(v==null?'':v).replace(/"/g,'""') + '"';
+  const head = ['公司/机构','城市','潜力','客户类型','切入建议','核查进度','天眼查','企查查','启信宝','百度一下'];
+  const lines = [head.map(cell).join(',')];
+  ids.forEach(id=>{
+    const r = DATA.rows.find(x=>x.i===id); if(!r) return;
+    const u = k => chanUrl(EXT_CHANNELS.find(c=>c.id===k), r.n);
+    lines.push([r.n, r.c, r.tier||'', r.type||'', r.adv||'', checkNames(id),
+                u('tyc'), u('qcc'), u('qxb'), u('baidu')].map(cell).join(','));
+  });
+  downloadCSV(lines, '亨通_核查清单_' + today() + '.csv');
+  toast('已导出 ' + ids.length + ' 家核查清单');
+}
 
 /* ====== 新增公司 ====== */
 $('#btn-add').addEventListener('click', ()=>{
@@ -1471,7 +1624,7 @@ $('#ad-go').addEventListener('click', ()=>{
 
 /* ====== 备份 / 恢复 ====== */
 $('#bk-save').addEventListener('click', ()=>{
-  const pack = {v:2, at:today(), state:ST, deleted:[...DEL], custom:CUSTOM, views:SAVED, edits:EDITS};
+  const pack = {v:3, at:today(), state:ST, deleted:[...DEL], custom:CUSTOM, views:SAVED, edits:EDITS, extcfg:EXTCFG};
   const blob = new Blob([JSON.stringify(pack, null, 1)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -1490,9 +1643,9 @@ $('#bk-file').addEventListener('change', e=>{
       const p = JSON.parse(fr.result);
       if(!p || typeof p!=='object') throw new Error('格式不对');
       const nState = Object.keys(p.state||{}).length, nDel = (p.deleted||[]).length, nCus = (p.custom||[]).length,
-            nView = (p.views||[]).length, nEdit = Object.keys(p.edits||{}).length;
-      if(nState + nDel + nCus + nView + nEdit === 0) throw new Error('文件里没有数据');
-      if(!confirm(`将恢复：跟进记录 ${nState} 条、已删除 ${nDel} 条、自定义新增 ${nCus} 条、客户分组 ${nView} 个、资料修正 ${nEdit} 条。\n\n这会覆盖当前的跟进状态，确定继续？`)) return;
+            nView = (p.views||[]).length, nEdit = Object.keys(p.edits||{}).length, nExt = p.extcfg ? 1 : 0;
+      if(nState + nDel + nCus + nView + nEdit + nExt === 0) throw new Error('文件里没有数据');
+      if(!confirm(`将恢复：跟进记录 ${nState} 条、已删除 ${nDel} 条、自定义新增 ${nCus} 条、客户分组 ${nView} 个、资料修正 ${nEdit} 条、核查渠道配置 ${nExt} 份。\n\n这会覆盖当前的跟进状态，确定继续？`)) return;
       // 先撤掉旧的资料修正，避免残留覆盖
       Object.keys(EDITS).forEach(id=>{
         const o = ORIG[id]; if(!o) return;
@@ -1501,7 +1654,9 @@ $('#bk-file').addEventListener('change', e=>{
       });
       ST = p.state || {}; DEL = new Set(p.deleted||[]); CUSTOM = p.custom||[];
       SAVED = p.views || []; EDITS = p.edits || {}; activeView = '';
-      saveST(); saveDEL(); saveCUS(); saveViews(); saveEdits();
+      const ec = p.extcfg || {};
+      EXTCFG = {off: Array.isArray(ec.off)?ec.off:[], custom: Array.isArray(ec.custom)?ec.custom:[]};
+      saveST(); saveDEL(); saveCUS(); saveViews(); saveEdits(); saveExtCfg();
       mergeCUS(); applyEdits(); renderNav(); render();
       closeModal(); toast('恢复成功：' + nState + ' 条跟进记录');
     }catch(err){ toast('恢复失败：' + (err.message || '不是有效的备份文件')); }
@@ -1546,30 +1701,95 @@ $('#nx-go').addEventListener('click', ()=>{
   saveST(); closeModal(); render(); toast('已给 ' + n + ' 家设定 ' + date + ' 跟进');
 });
 
-/* ====== 客户详情：外部核查 / 话术模板 / 资料修正 ====== */
+/* ====== 客户详情：情报核查作战台 / 话术模板 / 资料修正 ====== */
 function renderExt(){
   const r = DATA.rows.find(x=>x.i===curId); if(!r) return;
-  const q = encodeURIComponent(r.n);
-  $('#dw-ext').innerHTML =
-    `<button class="ext-btn" data-ext="copy">📋 复制公司名</button>` +
-    `<a class="ext-btn" href="https://www.tianyancha.com/search?key=${q}" target="_blank" rel="noopener noreferrer">🔍 天眼查</a>` +
-    `<a class="ext-btn" href="https://www.qcc.com/web/search?key=${q}" target="_blank" rel="noopener noreferrer">🔎 企查查</a>` +
-    `<a class="ext-btn" href="https://www.qixin.com/search?key=${q}" target="_blank" rel="noopener noreferrer">📇 启信宝</a>` +
-    `<a class="ext-btn" href="https://www.gsxt.gov.cn/index.html" target="_blank" rel="noopener noreferrer">🏛 信用公示</a>` +
-    `<a class="ext-btn" href="https://www.baidu.com/s?wd=${q}" target="_blank" rel="noopener noreferrer">🌐 百度一下</a>`;
+  const chans = allChannels().filter(chanOn);
+  let h = `<div class="ext-hd"><b>🔎 情报核查 · 一键带公司名跳转</b><button class="ext-cfg" data-ext="cfg">⚙ 配置渠道</button></div>`;
+  EXT_GROUPS.forEach(g=>{
+    const cs = chans.filter(c=>c.g===g);
+    if(!cs.length) return;
+    h += `<div class="ext-grp">${g}</div><div class="ext-links">` +
+      cs.map(c=>`<a class="ext-btn" href="${esc(chanUrl(c, r.n))}" target="_blank" rel="noopener noreferrer" title="${esc(c.n)}">${c.ic} ${esc(c.n)}</a>`).join('') +
+      `</div>`;
+  });
+  h += `<div class="ext-grp">快捷动作</div><div class="ext-links">` +
+    `<button class="ext-btn hl" data-ext="copy">📋 复制公司名</button>` +
+    `<button class="ext-btn hl" data-ext="pack">📦 复制作战包</button></div>`;
+  $('#dw-ext').innerHTML = h;
 }
-function copyName(txt){
+function buildPack(r){
+  const pick = ['tyc','qcc','qxb'];
+  const links = pick.map(id=>{
+    const c = EXT_CHANNELS.find(x=>x.id===id);
+    return c ? c.n + '：' + chanUrl(c, r.n) : '';
+  }).filter(Boolean);
+  return [
+    '【客户开发作战包】' + r.n,
+    '城市 / 大区：' + (r.c||'待核实') + ' · ' + (r.reg||'待核实'),
+    '潜力 / 类型：' + (r.tier||'—') + ' 级 · ' + (r.type||'—'),
+    '业务：' + (r.b||'—'),
+    '切入方向：' + (r.adv||'先确认办活动频次与城市分布，再决定谈单项目还是年度框架。'),
+    '开场话术：' + (openerText || '').split('\n')[0],
+    '核查链接：' + links.join('  |  ')
+  ].join('\n');
+}
+function copyText(txt, msg){
   try{
-    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt); toast('已复制公司名'); }
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt); toast(msg); }
     else {
       const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta);
-      ta.select(); document.execCommand('copy'); ta.remove(); toast('已复制公司名');
+      ta.select(); document.execCommand('copy'); ta.remove(); toast(msg);
     }
-  }catch(e){ toast('复制失败，请手动选中公司名'); }
+  }catch(e){ toast('复制失败，请手动选中文本'); }
 }
+function copyName(txt){ copyText(txt, '已复制公司名'); }
 $('#dw-ext').addEventListener('click', e=>{
-  const b = e.target.closest('[data-ext="copy"]'); if(!b || !curId) return;
-  const r = DATA.rows.find(x=>x.i===curId); if(r) copyName(r.n);
+  const b = e.target.closest('[data-ext]'); if(!b || !curId) return;
+  const r = DATA.rows.find(x=>x.i===curId); if(!r) return;
+  const a = b.dataset.ext;
+  if(a==='copy') copyName(r.n);
+  else if(a==='pack') copyText(buildPack(r), '作战包已复制，可直接粘到微信 / 邮件');
+  else if(a==='cfg'){ renderExtCfg(); openModal('#modal-extcfg'); }
+});
+
+/* ====== 核查渠道配置 ====== */
+function renderExtCfg(){
+  const chans = allChannels();
+  let h = '';
+  EXT_GROUPS.forEach(g=>{
+    const cs = chans.filter(c=>c.g===g); if(!cs.length) return;
+    h += `<div class="cfg-grp">${g}</div>`;
+    cs.forEach(c=>{
+      h += `<label class="cfg-item"><input type="checkbox" data-cfg="${esc(c.id)}" ${chanOn(c)?'checked':''}>` +
+        `<span style="white-space:nowrap">${c.ic} ${esc(c.n)}</span>` +
+        `<small style="color:var(--txt3);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:290px">${esc(c.u)}</small>` +
+        (g==='自定义' ? `<button type="button" class="cfg-x" data-cfgdel="${esc(c.id)}" title="删除自定义渠道">✕</button>` : '') +
+        `</label>`;
+    });
+  });
+  $('#cfg-list').innerHTML = h || '<div style="padding:10px;color:var(--txt3);font-size:12px">没有可用渠道</div>';
+}
+$('#cfg-add').addEventListener('click', ()=>{
+  const n = $('#cfg-name').value.trim(), u = $('#cfg-url').value.trim();
+  if(!n){ toast('先填渠道名称'); return; }
+  if(!/^https?:\/\//.test(u)){ toast('链接要以 https:// 开头'); return; }
+  if(u.indexOf('{q}') < 0){ toast('链接里要留一个 {q} 代表公司名'); return; }
+  EXTCFG.custom.push({id:'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), g:'自定义', n:n, ic:'🔗', u:u});
+  saveExtCfg(); $('#cfg-name').value=''; $('#cfg-url').value='';
+  renderExtCfg(); toast('已添加渠道「' + n + '」');
+});
+$('#cfg-list').addEventListener('click', e=>{
+  const x = e.target.closest('[data-cfgdel]'); if(!x) return;
+  EXTCFG.custom = EXTCFG.custom.filter(c=>c.id !== x.dataset.cfgdel);
+  saveExtCfg(); renderExtCfg(); toast('已移除自定义渠道');
+});
+$('#cfg-save').addEventListener('click', ()=>{
+  const off = [];
+  $('#cfg-list').querySelectorAll('[data-cfg]').forEach(cb=>{ if(!cb.checked) off.push(cb.dataset.cfg); });
+  EXTCFG.off = off; saveExtCfg(); closeModal();
+  if(curId && $('#drawer').classList.contains('open')) renderExt();
+  toast('核查渠道配置已保存');
 });
 
 const TPL = [
@@ -1658,6 +1878,7 @@ function boot(){
   loadST();
   loadDEL();
   loadViews();
+  loadExtCfg();
   snapshot();
   loadEdits();
   applyEdits();
