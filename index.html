@@ -387,6 +387,23 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
 .todo-box b{display:block;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
 .todo-box span{font-size:11px;color:var(--txt3)}
 .todo-box.warn b{color:var(--red)}
+/* 触达结果 */
+.out-chips .chip{padding:4px 10px;font-size:12px}
+.out-chips .chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.out-pill{font-size:11px;padding:2px 7px;border-radius:6px;white-space:nowrap;background:#f1f4f9;color:var(--txt3)}
+.out-pill.o-talk{background:var(--brand-bg);color:var(--brand)}
+.out-pill.o-wx{background:var(--green-bg);color:var(--green)}
+.out-pill.o-lead{background:var(--gold-bg);color:#a9781f;font-weight:600}
+.out-pill.o-plan{background:var(--purple-bg);color:var(--purple);font-weight:600}
+.out-pill.o-reject{background:var(--red-bg);color:var(--red)}
+.out-note{font-size:11.5px;color:var(--txt3);margin-top:6px}
+/* 今日开发清单 */
+.daily-hd{display:none;gap:12px;align-items:center;background:var(--brand-bg);border:1px solid #dbe5ff;border-radius:10px;padding:10px 14px;margin-bottom:12px;flex-wrap:wrap}
+.daily-hd.on{display:flex}
+.daily-hd b{font-size:13px;color:var(--brand)}
+.daily-hd .dh-bar{flex:1;min-width:110px;height:7px;background:#dfe8ff;border-radius:5px;overflow:hidden}
+.daily-hd .dh-bar i{display:block;height:100%;background:var(--brand);border-radius:5px}
+.daily-hd .dh-txt{font-size:12px;color:var(--txt2);font-variant-numeric:tabular-nums}
 .recent-list{margin-top:10px;border-top:1px solid var(--line2);padding-top:8px}
 .recent-row{display:flex;gap:8px;font-size:11.5px;color:var(--txt2);padding:4px 0}
 .recent-row i{font-style:normal;color:var(--txt3);flex:0 0 42px}
@@ -454,6 +471,7 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
         <button class="btn" id="btn-export">导出</button>
         <button class="btn" id="btn-saveview">☆ 存为分组</button>
         <button class="btn" id="btn-add">＋ 新增公司</button>
+        <button class="btn" id="btn-import">⇉ 批量导入</button>
         <button class="btn ghost" id="btn-help">说明</button>
       </div>
     </div>
@@ -477,6 +495,13 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
     <div class="body" id="body">
       <div class="dash" id="dash"></div>
       <div class="tbl-wrap" id="tbl-wrap">
+        <div class="daily-hd" id="daily-hd">
+          <b>☎ 今日开发清单</b>
+          <span class="dh-txt" id="dh-txt"></span>
+          <span class="dh-bar"><i id="dh-bar" style="width:0"></i></span>
+          <button class="btn sm" id="dh-next">↻ 换一批</button>
+          <button class="btn sm ghost" id="dh-export">⬇ 导出今日清单</button>
+        </div>
         <table>
           <thead>
             <tr>
@@ -510,6 +535,11 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
       <div class="chips" id="dw-check"></div>
     </div>
     <div class="profile" id="dw-profile"></div>
+    <div class="field">
+      <label>📞 本次触达结果 <span id="dw-outcnt" style="font-weight:400"></span></label>
+      <div class="chips out-chips" id="dw-out"></div>
+      <div class="out-note" id="dw-outnote">点一下就记一次，自动写进跟进历史；打完电话顺手点，不用再打字。</div>
+    </div>
     <div class="field">
       <label>跟进状态</label>
       <div class="chips" id="dw-status">
@@ -620,6 +650,20 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
     <button class="btn" data-close>取消</button>
     <button class="btn primary" id="ad-go">加入名单</button>
   </div>
+</div>
+
+<div class="modal" id="modal-import">
+  <div class="modal-hd">批量导入线索 <button class="btn ghost sm" data-close>✕</button></div>
+  <div class="modal-bd">
+    <p style="color:var(--txt3);font-size:12px">从别处拿到一批公司名，直接整段粘进来，一行一家。会自动跳过名单里已有的公司，导入后和正常客户一样能跟进、核查、导出。</p>
+    <div class="field"><label>公司名列表 <span style="color:var(--red)">*</span></label>
+      <textarea id="im-text" style="min-height:170px" placeholder="北京某某国际会议展览有限公司,北京,会务执行&#10;上海某某文化传播有限公司&#10;广州某某会展服务有限公司,广州,展会主办"></textarea></div>
+    <div class="field"><label>补充说明（可选）</label>
+      <input id="im-ev" placeholder="统一写进「线索来源 / 证据」，例如：某展会参展商名录"></div>
+    <p style="color:var(--txt3);font-size:11.5px;margin:0">每行可用逗号 / Tab 分隔成「公司名,城市,业务」，后两项可省略。少于 3 个字的行会被忽略。</p>
+    <div id="im-preview" style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:12px;color:var(--txt2);margin-top:10px">准备导入 0 家</div>
+  </div>
+  <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn primary" id="im-go">导入名单</button></div>
 </div>
 
 <div class="modal" id="modal-view">
@@ -840,7 +884,9 @@ function saveViews(){
   try{ localStorage.setItem(VIEW_KEY, JSON.stringify(SAVED)); }catch(e){ toast('本地存储写入失败'); }
 }
 const VIEW_NAMES = {dash:'总览看板',prio:'重点客户',todo:'今日待跟进',overdue:'已逾期',touched:'有跟进记录',deleted:'已删除',
-  ck_none:'待核查', ck_gs:'工商已核实', ck_ct:'已找到联系人', ck_ev:'已查到活动计划', ck_op:'已发首次开口'};
+  daily:'今日开发清单',
+  ck_none:'待核查', ck_gs:'工商已核实', ck_ct:'已找到联系人', ck_ev:'已查到活动计划', ck_op:'已发首次开口',
+  out_miss:'未接通待重拨', out_talk:'已接通', out_wx:'加上微信', out_lead:'有意向客户', out_plan:'已发方案', out_reject:'明确拒绝'};
 function currentView(){
   return {f:Object.assign({}, filter), myView:myView, sortBy:sortBy, sortDir:sortDir};
 }
@@ -893,15 +939,70 @@ function saveST(){
   catch(e){ toast('本地存储写入失败，可能是浏览器隐私模式'); }
 }
 function rec(id){
-  if(!ST[id]) ST[id] = {st:'new', p:0, next:'', contact:'', remark:'', logs:[], checks:[]};
+  if(!ST[id]) ST[id] = {st:'new', p:0, next:'', contact:'', remark:'', logs:[], checks:[], outlog:[]};
   if(!ST[id].logs) ST[id].logs = [];
   if(!ST[id].checks) ST[id].checks = [];
+  if(!ST[id].outlog) ST[id].outlog = [];
   return ST[id];
 }
 function isTouched(id){
   const r = ST[id];
   if(!r) return false;
   return (r.st && r.st!=='new') || r.p===1 || (r.logs&&r.logs.length) || r.remark || r.contact || r.next || (r.checks&&r.checks.length);
+}
+
+/* ====== 触达结果（打通 / 未接 / 意向…） ====== */
+const OUTCOMES = [['miss','📵 未接通'],['talk','☎ 已接通'],['wx','💬 加上微信'],['lead','💡 有意向'],['plan','📄 已发方案'],['reject','⛔ 明确拒绝']];
+const OUT_LABEL = Object.fromEntries(OUTCOMES.map(x=>[x[0], x[1].replace(/^\S+\s*/,'')]));
+const OUT_PUSH = ['lead','plan','wx'];          // 已进入推进阶段，不再派单
+function outOf(id){ const s = ST[id]; const a = s && s.outlog; return a && a.length ? a[a.length-1] : null; }
+function outText(id){ const o = outOf(id); return o ? (OUT_LABEL[o.k]||o.k) + '（' + o.t + '）' : ''; }
+
+/* ====== 今日开发清单（每天自动派 20 家） ====== */
+const DAILY_KEY = 'airlist_daily_v1';
+const DAILY_SIZE = 20;
+let DAILY = {d:'', ids:[], ex:[]};
+function loadDaily(){
+  try{
+    const p = JSON.parse(localStorage.getItem(DAILY_KEY) || 'null');
+    if(p && p.d === today() && Array.isArray(p.ids)) DAILY = {d:p.d, ids:p.ids, ex:Array.isArray(p.ex)?p.ex:[]};
+  }catch(e){}
+}
+function saveDaily(){ try{ localStorage.setItem(DAILY_KEY, JSON.stringify(DAILY)); }catch(e){} }
+function genDaily(exclude){
+  const ex = new Set((exclude||[]).concat(DAILY.ex||[]));
+  const W = {S:0, A:1, B:2, C:3};
+  let pool = DATA.rows.filter(r=>{
+    if(DEL.has(r.i) || ex.has(r.i)) return false;
+    const s = ST[r.i];
+    if(s && (s.st==='done' || s.st==='drop')) return false;
+    if(s && s.next && s.next > today()) return false;      // 已约了以后再跟的，不重复派
+    const o = outOf(r.i);
+    if(o && OUT_PUSH.indexOf(o.k) >= 0) return false;      // 已在推进中的不派
+    return true;
+  });
+  pool = pool.slice().sort((a,b)=>{
+    const sa = ST[a.i]||{}, sb = ST[b.i]||{};
+    const ka = (W[a.tier]==null?3:W[a.tier]) - (sa.p===1?2:0) - (checksOf(a.i).length?0.3:0);
+    const kb = (W[b.tier]==null?3:W[b.tier]) - (sb.p===1?2:0) - (checksOf(b.i).length?0.3:0);
+    return ka-kb || String(a.i).localeCompare(String(b.i));
+  });
+  return pool.slice(0, DAILY_SIZE).map(r=>r.i);
+}
+function ensureDaily(){
+  const t = today();
+  if(DAILY.d !== t || !DAILY.ids.length){ DAILY = {d:t, ids:[], ex:[]}; DAILY.ids = genDaily(); saveDaily(); }
+}
+function rerollDaily(){
+  DAILY.ex = [...new Set((DAILY.ex||[]).concat(DAILY.ids))];
+  DAILY.d = today(); DAILY.ids = genDaily(); saveDaily(); render();
+}
+function dailyDone(){
+  const t = today();
+  return DATA.rows.filter(r=>{
+    if(DEL.has(r.i)) return false;
+    const s = ST[r.i]; return s && (s.outlog||[]).some(o=>o.t===t);
+  }).length;
 }
 
 /* ================= 工具 ================= */
@@ -970,10 +1071,13 @@ function renderNav(){
     }
   });
   h += `<div class="nav-grp">我的</div>`;
+  h += `<button class="nav-item ${myView==='daily'?'on':''}" data-view="daily"><span>☎ 今日开发清单</span><span class="cnt">${DAILY.ids.length}</span></button>`;
   h += `<button class="nav-item ${myView==='prio'?'on':''}" data-view="prio"><span>★ 重点客户</span><span class="cnt">${Object.values(ST).filter(v=>v.p===1).length}</span></button>`;
   h += `<button class="nav-item ${myView==='todo'?'on':''}" data-view="todo"><span>⏰ 今日待跟进</span><span class="cnt">${dueCount()}</span></button>`;
   h += `<button class="nav-item ${myView==='overdue'?'on':''}" data-view="overdue"><span>⚠ 已逾期</span><span class="cnt ${overdueCount()?'warn':''}">${overdueCount()}</span></button>`;
   h += `<button class="nav-item ${myView==='touched'?'on':''}" data-view="touched"><span>有跟进记录</span><span class="cnt">${DATA.rows.filter(r=>isTouched(r.i)).length}</span></button>`;
+  h += `<button class="nav-item ${myView==='out_miss'?'on':''}" data-view="out_miss"><span>📵 未接通待重拨</span><span class="cnt">${DATA.rows.filter(r=>{const o=outOf(r.i); return o && o.k==='miss' && !DEL.has(r.i);}).length}</span></button>`;
+  h += `<button class="nav-item ${myView==='out_lead'?'on':''}" data-view="out_lead"><span>💡 有意向客户</span><span class="cnt">${DATA.rows.filter(r=>{const o=outOf(r.i); return o && OUT_PUSH.indexOf(o.k)>=0 && !DEL.has(r.i);}).length}</span></button>`;
   h += `<button class="nav-item ${myView==='ck_none'?'on':''}" data-view="ck_none"><span>🔎 待核查</span><span class="cnt">${DATA.rows.filter(r=>!DEL.has(r.i)&&checksOf(r.i).indexOf('gs')<0).length}</span></button>`;
   h += `<button class="nav-item ${myView==='ck_gs'?'on':''}" data-view="ck_gs"><span>✅ 已核查</span><span class="cnt">${DATA.rows.filter(r=>!DEL.has(r.i)&&checksOf(r.i).indexOf('gs')>=0).length}</span></button>`;
   const delN = DEL.size;
@@ -1029,6 +1133,13 @@ function baseFiltered(){
       const k = myView.slice(3), cs = checksOf(r.i);
       if(k==='none'){ if(cs.indexOf('gs')>=0) return false; }
       else if(cs.indexOf(k)<0) return false;
+    }
+    if(myView==='daily'){ if(DAILY.ids.indexOf(r.i)<0) return false; }
+    if(myView.indexOf('out_')===0){
+      const k = myView.slice(4), o = outOf(r.i);
+      if(!o) return false;
+      if(k==='lead'){ if(OUT_PUSH.indexOf(o.k)<0) return false; }
+      else if(o.k!==k) return false;
     }
     return true;
   });
@@ -1088,6 +1199,15 @@ function renderDash(){
   });
   recent.sort((a,b)=>b.t.localeCompare(a.t));
   recent = recent.slice(0,5);
+  // 触达成效（近 7 天）
+  let ocN = 0; const oc = {}, ocCo = new Set();
+  Object.keys(ST).forEach(id=>{
+    (ST[id].outlog||[]).forEach(o=>{
+      if(o.t && o.t >= lim){ ocN++; oc[o.k] = (oc[o.k]||0)+1; ocCo.add(id); }
+    });
+  });
+  const ocMiss = oc.miss||0, ocConn = ocN - ocMiss;
+  const dDone = dailyDone(), dN = DAILY.ids.length;
 
   $('#dash').innerHTML = `
     <div class="dash-hd"><h2>总览看板</h2><p>亨通 · 企业客户库全景　/　数据口径：${active.length} 家在册客户（不含已移除）</p></div>
@@ -1108,6 +1228,25 @@ function renderDash(){
       <div class="card"><h3>跟进漏斗</h3><div class="hint">点任一段直接查看该状态客户</div>
         <div class="funnel">${sts.map(([lb,n,v])=>`<div class="fn-step" data-go="status" data-v="${v}"><b>${n}</b><span>${lb}</span></div>`).join('')}</div>
         <div class="hint" style="margin:14px 0 0">当前转化率：已成交 ${done} / 有跟进 ${touched} = ${touched?(done/touched*100).toFixed(1):0}%</div>
+      </div>
+      <div class="card"><h3>触达成效 · 近 7 天</h3><div class="hint">点数字进入对应客户池 · 打完电话在详情里点一下结果</div>
+        <div class="ck-card">
+          <div class="ck-step" data-go="out" data-v="miss"><b>${ocMiss}</b><span>未接通</span></div>
+          <div class="ck-step" data-go="out" data-v="talk"><b>${oc.talk||0}</b><span>已接通</span></div>
+          <div class="ck-step" data-go="out" data-v="wx"><b>${oc.wx||0}</b><span>加上微信</span></div>
+          <div class="ck-step" data-go="out" data-v="lead"><b>${(oc.lead||0)+(oc.plan||0)+(oc.wx||0)}</b><span>推进中</span></div>
+          <div class="ck-step" data-go="out" data-v="plan"><b>${oc.plan||0}</b><span>已发方案</span></div>
+          <div class="ck-step" data-go="out" data-v="reject"><b>${oc.reject||0}</b><span>明确拒绝</span></div>
+        </div>
+        <div class="ck-tip">近 7 天共触达 ${ocN} 次 / ${ocCo.size} 家，接通率 ${ocN?((ocConn/ocN)*100).toFixed(1):0}%（${ocConn}/${ocN}）。接通之后能不能转成意向，看「推进中」和「已发方案」两个数。</div>
+      </div>
+      <div class="card"><h3>今日开发清单</h3><div class="hint">每天自动派 ${DAILY_SIZE} 家 · 按潜力、重点标记、核查进度排序</div>
+        <div class="todo-card">
+          <div class="todo-box" data-go="daily"><b>${dDone}</b><span>今日已拨打</span></div>
+          <div class="todo-box" data-go="daily"><b>${Math.max(0, dN-dDone)}</b><span>本批还没打</span></div>
+          <div class="todo-box" data-go="daily"><b>${dN}</b><span>本批客户</span></div>
+        </div>
+        <div class="mini-note">点数字进清单，逐家点开详情查情报、点触达结果，打完自动记进度；不想打这批可以「↻ 换一批」。已在推进中、已约下次跟进、已成交的客户不会重复派。</div>
       </div>
       ${barBlock('客户类型','按自动归类统计 · 点条目搜索该类型', types, 'type', 'purple')}
       ${barBlock('城市 TOP 10','按注册地 / 依据文本归一 · 点条目搜索该城市', cityTop, 'city', 'green')}
@@ -1139,8 +1278,7 @@ function renderDash(){
 function updateCrumb(n){
   const main = $('#crumb-main'), sub = $('#crumb-sub');
   if(!main) return;
-  const VIEWS = Object.assign({dash:'总览看板', prio:'重点客户', todo:'今日待跟进', overdue:'已逾期', touched:'有跟进记录', deleted:'已删除'},
-    {ck_none:'待核查', ck_gs:'工商已核实', ck_ct:'已找到联系人', ck_ev:'已查到活动计划', ck_op:'已发首次开口'});
+  const VIEWS = VIEW_NAMES;
   const sv = SAVED.find(v=>v.id===activeView);
   main.textContent = sv ? sv.name : (myView ? (VIEWS[myView]||'客户名单') : (filter.ch ? chName(filter.ch) : '全部客户'));
   const bits = [];
@@ -1202,6 +1340,13 @@ function render(){
   $('#tbl-wrap').style.display = dashMode ? 'none' : '';
   if(dashMode) renderDash();
   updateCrumb(list.length);
+  const dh = $('#daily-hd');
+  if(myView==='daily' && dh){
+    const dn = DAILY.ids.length, dd = dailyDone();
+    dh.classList.add('on');
+    $('#dh-txt').textContent = `今日已拨打 ${dd} / ${dn} 家 · 按潜力 / 重点 / 核查进度自动派单，打完在详情里点触达结果`;
+    $('#dh-bar').style.width = (dn ? Math.min(100, dd/dn*100) : 0).toFixed(1) + '%';
+  }else if(dh) dh.classList.remove('on');
   // 渲染（超过 400 条时只渲染前 400 + 提示）
   const LIMIT = 400;
   const show = list.slice(0, LIMIT);
@@ -1211,6 +1356,7 @@ function render(){
     const logs = (s.logs||[]).length;
     const hasRem = !!s.remark;
     const ckn = checksOf(r.i).length;
+    const oc = outOf(r.i);
     const due = s.next && s.next<=today() && st!=='done' && st!=='drop';
     const gone = DEL.has(r.i);
     return `<tr class="${gone?'st-gone':(st==='done'?'st-done':st==='drop'?'st-drop':'')}" data-id="${r.i}">
@@ -1231,6 +1377,7 @@ function render(){
                : `${logs?`<span class="pill note">💬 ${logs}</span>`:''}
         ${hasRem?`<span class="pill has" title="有备注">📝</span>`:''}
         ${ckn?`<span class="ck-pill" title="核查进度：${esc(checkNames(r.i))}">🔎 ${ckn}/4</span>`:''}
+        ${oc?`<span class="out-pill o-${oc.k}" title="最近触达：${esc(OUT_LABEL[oc.k]||oc.k)} · ${esc(oc.t)}">${esc(OUT_LABEL[oc.k]||oc.k)}</span>`:''}
         <span class="pill star ${s.p===1?'on':''}" data-star="${r.i}" title="标记重点">${s.p===1?'★':'☆'}</span>
         <button class="pill del" data-del-row="${r.i}" title="从名单移除">✕</button>`}
       </div></td>
@@ -1280,6 +1427,7 @@ function openDrawer(id){
   $('#dw-status').querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', b.dataset.v===(s.st||'new')));
   $('#dw-prio').querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', +b.dataset.v===(s.p||0)));
   renderChecks();
+  renderOut();
   $('#dw-next').value = s.next || '';
   $('#dw-contact').value = s.contact || '';
   $('#dw-remark').value = s.remark || '';
@@ -1299,6 +1447,16 @@ function renderChecks(){
 function updateCheckCnt(){
   const n = $('#dw-check').querySelectorAll('.chip.on').length;
   $('#dw-ckcnt').textContent = n ? `(${n}/${CHECKS.length} 已完成)` : '';
+}
+function renderOut(){
+  const s = rec(curId), last = outOf(curId);
+  $('#dw-out').innerHTML = OUTCOMES.map(([k,lb])=>
+    `<button class="chip ${last&&last.k===k?'on':''}" data-out="${k}">${lb}</button>`).join('') +
+    ((s.outlog||[]).length ? `<button class="chip" data-out="__undo__" title="撤销上一次触达记录">↩ 撤销上次</button>` : '');
+  $('#dw-outcnt').textContent = (s.outlog||[]).length ? `(累计 ${s.outlog.length} 次)` : '';
+  $('#dw-outnote').textContent = last
+    ? `最近一次：${OUT_LABEL[last.k]||last.k} · ${last.t}。点一下记一次，自动写进跟进历史，撤错点「↩ 撤销上次」。`
+    : '点一下就记一次，自动写进跟进历史；打完电话顺手点，不用再打字。';
 }
 function renderTimeline(s){
   const logs = (s.logs||[]).slice().reverse();
@@ -1384,8 +1542,9 @@ $('#dash').addEventListener('click', e=>{
   else if(go==='reg') filter.reg = v;
   else if(go==='tier') filter.tier = v;
   else if(go==='status') filter.status = v;
-  else if(go==='todo' || go==='overdue' || go==='touched') myView = go;
+  else if(go==='todo' || go==='overdue' || go==='touched' || go==='daily') myView = go;
   else if(go==='check') myView = 'ck_' + v;
+  else if(go==='out') myView = 'out_' + v;
   else { filter.q = v; $('#q').value = v; }
   clearActiveView();
   if(go==='tier') $('#f-tier').value = v;
@@ -1526,6 +1685,26 @@ $('#dw-check').addEventListener('click', e=>{
   b.classList.toggle('on');
   updateCheckCnt();
 });
+$('#dw-out').addEventListener('click', e=>{
+  const b = e.target.closest('[data-out]'); if(!b || !curId) return;
+  collectDrawer();
+  const s = rec(curId), k = b.dataset.out;
+  if(k === '__undo__'){
+    const o = (s.outlog||[]).pop(); if(!o) return;
+    for(let i=s.logs.length-1;i>=0;i--){
+      if(s.logs[i].c === '触达结果：' + (OUT_LABEL[o.k]||o.k)){ s.logs.splice(i,1); break; }
+    }
+    toast('已撤销上次触达记录');
+  }else{
+    s.outlog.push({t:today(), k:k});
+    s.logs.push({t:today(), c:'触达结果：' + OUT_LABEL[k]});
+    if(s.st==='new') s.st='contact';
+    toast('已记录：' + OUT_LABEL[k] + (myView==='daily' ? ' · 清单进度 +1' : ''));
+  }
+  saveST();
+  $('#dw-status').querySelectorAll('.chip').forEach(x=>x.classList.toggle('on', x.dataset.v===s.st));
+  renderTimeline(s); renderOut(); render();
+});
 
 $('#dw-status').addEventListener('click', e=>{
   const b = e.target.closest('.chip'); if(!b) return;
@@ -1603,10 +1782,13 @@ $('#btn-help').addEventListener('click', ()=>{
       <li><b>情报核查作战台</b>：点开客户详情，顶部按「工商核验 / 找人与招聘 / 活动与新闻 / 上门与地图」分好组，所有链接自动带当前公司全称，一键跳天眼查、企查查、启信宝、爱企查、国家信用公示、BOSS直聘、猎聘、百度资讯、微信文章、高德 / 百度地图等。点「⚙ 配置渠道」勾选要显示的渠道，也能加自定义渠道（链接里用 <b>{q}</b> 代表公司名）。</li>
       <li><b>作战包与核查进度</b>：「📦 复制作战包」把公司名、城市、潜力、切入建议、开场话术和三大工商核查链接合成一段文本，直接粘微信 / 邮件；核查做完在「核查进度」打勾（工商已核实 / 找到联系人 / 查到活动计划 / 已发首次开口），左侧「🔎 待核查」「✅ 已核查」和看板「核查进度」卡会同步。</li>
       <li><b>批量核查</b>：勾选一批当天要打的客户，点批量条「导出核查清单」得到带各平台链接的 CSV；「标记已核查」可一次给多家打上工商已核实。</li>
+      <li><b>📞 触达结果（打完电话点一下）</b>：客户详情里新增「本次触达结果」，点「未接通 / 已接通 / 加上微信 / 有意向 / 已发方案 / 明确拒绝」任意一项，就自动记一次并写进跟进历史，不用再打字；点错了用「↩ 撤销上次」。列表行尾会显示最近一次结果，左侧新增「📵 未接通待重拨」「💡 有意向客户」，看板「触达成效 · 近 7 天」会算接通率、推进中、已发方案，导出 CSV 也多了「最近触达」列。</li>
+      <li><b>☎ 今日开发清单</b>：左侧「☎ 今日开发清单」每天自动派 ${DAILY_SIZE} 家，按票量潜力 → ★ 重点 → 已完成核查排序，专治「今天该打谁」。已在推进中、已约下次跟进、已成交 / 放弃的不会重复派；清单顶部有进度条，「↻ 换一批」重派，「⬇ 导出今日清单」得到带核查链接和开场话术的 CSV。打完在详情点触达结果，进度自动 +1。清单每天自动更新、只存本机。</li>
+      <li><b>⇉ 批量导入线索</b>：从别处拿到一批公司名，点顶部「⇉ 批量导入」整段粘贴（一行一家，可写「公司名,城市,业务」），自动跳过名单里已有的公司，一次全加进来，之后跟进、核查、导出一视同仁。</li>
       <li><b>话术模板</b>：写跟进记录时用快捷模板，或点「✍ 生成开场话术」按这家客户的切入方向生成一段可直接改的首次开口文本。</li>
       <li><b>资料修正</b>：详情底部「编辑资料」可改正城市、业务、证据等字段；修改只存在本机、随备份一起带走，随时能「还原原始资料」。</li>
       <li><b>快捷键</b>：<b>/</b> 或 <b>Ctrl/⌘ + K</b> 聚焦搜索，<b>Esc</b> 关闭抽屉 / 弹窗。</li>
-      <li><b>备份 / 恢复</b>：跟进记录、客户分组、资料修正、自定义公司、已删除列表、核查渠道配置、票量潜力手动调整都在本机浏览器里。换电脑或清缓存前，到「导出 → 备份全部跟进数据」存成 JSON；新机器点「恢复备份」导入即可。</li>
+      <li><b>备份 / 恢复</b>：跟进记录（含触达结果）、客户分组、资料修正、自定义公司、已删除列表、核查渠道配置、票量潜力手动调整都在本机浏览器里。换电脑或清缓存前，到「导出 → 备份全部跟进数据」存成 JSON；新机器点「恢复备份」导入即可。</li>
     </ul>
     <p style="margin-top:12px;color:var(--txt3);font-size:12px">共 ${DATA.total} 条，${CHAPTERS.length} 大行业、${new Set(DATA.rows.map(r=>r.s)).size} 个细分方向。城市列已按行政区划归一，清洗掉资质等级等脏值，剩余无法确认的标为「待核实」；潜力、类型、区域、来源、切入建议为规则自动评估，仅供排优先级参考。名单中凡是有工商注册承办主体的活动 IP，都已替换成公司全称；查不到承办主体的条目已单独归入附录、不进本表。签约前仍建议在国家企业信用信息公示系统复核。</p>`;
   openModal('#modal-help');
@@ -1622,7 +1804,7 @@ $('#ex-go').addEventListener('click', ()=>{
   else if(scope==='custom') list = list.filter(r=>String(r.i).startsWith('u'));
   else if(scope==='selected') list = list.filter(r=>SEL.has(r.i));
   if(scope==='selected' && !list.length){ toast('还没有勾选任何条目'); return; }
-  const head = ['公司/机构','城市','省份','大区','业务','证据/来源','行业','细分小节','潜力等级','客户类型','线索来源','切入建议','状态','优先级','下次跟进','联系人','备注','核查进度','跟进记录数','跟进历史'];
+  const head = ['公司/机构','城市','省份','大区','业务','证据/来源','行业','细分小节','潜力等级','客户类型','线索来源','切入建议','状态','优先级','下次跟进','联系人','备注','核查进度','最近触达','跟进记录数','跟进历史'];
   const SL = {new:'未跟进',contact:'已联系',quoting:'报价中',done:'已成交',drop:'已放弃'};
   const cell = v => '"' + String(v==null?'':v).replace(/"/g,'""') + '"';
   const lines = [head.map(cell).join(',')];
@@ -1630,7 +1812,7 @@ $('#ex-go').addEventListener('click', ()=>{
     const s = ST[r.i] || {};
     const logs = (s.logs||[]).map(l=>`${l.t} ${l.c}`).join(' | ');
     lines.push([r.n, r.c, r.prov||'', r.reg||'', r.b, r.e, chName(r.h), r.s, r.tier||'', r.type||'', r.src||'', r.adv||'',
-                SL[s.st||'new'], s.p===1?'重点':'', s.next||'', s.contact||'', s.remark||'', checkNames(r.i), (s.logs||[]).length, logs].map(cell).join(','));
+                SL[s.st||'new'], s.p===1?'重点':'', s.next||'', s.contact||'', s.remark||'', checkNames(r.i), outText(r.i), (s.logs||[]).length, logs].map(cell).join(','));
   });
   downloadCSV(lines, '亨通_客户名单_' + today() + '.csv');
   closeModal(); toast('已导出 ' + list.length + ' 条');
@@ -1660,6 +1842,30 @@ function exportIntel(){
   toast('已导出 ' + ids.length + ' 家核查清单');
 }
 
+/* ====== 今日开发清单：换一批 / 导出 ====== */
+$('#dh-next').addEventListener('click', ()=>{ rerollDaily(); toast('已换一批，共 ' + DAILY.ids.length + ' 家'); });
+$('#dh-export').addEventListener('click', exportDaily);
+function exportDaily(){
+  ensureDaily();
+  const ids = DAILY.ids.filter(id=>!DEL.has(id));
+  if(!ids.length){ toast('今日清单是空的'); return; }
+  const cell = v => '"' + String(v==null?'':v).replace(/"/g,'""') + '"';
+  const head = ['序号','公司/机构','城市','潜力','切入建议','今日已打','开场话术','天眼查','企查查','启信宝','百度一下'];
+  const lines = [head.map(cell).join(',')];
+  const t = today();
+  ids.forEach((id,i)=>{
+    const r = DATA.rows.find(x=>x.i===id); if(!r) return;
+    const s = ST[id] || {};
+    const u = k => chanUrl(EXT_CHANNELS.find(c=>c.id===k), r.n);
+    const opener = `您好，了解到贵司${r.c&&r.c!=='待核实'?'在'+r.c:''}有不少会议 / 活动出行安排，我们专门做企业团队机票与差旅统筹（异地参会、巡演、赛事团都做）。想请教一下今年大概有多少场次、主要飞哪些城市？`;
+    lines.push([i+1, r.n, r.c, r.tier||'', r.adv||'',
+                (s.outlog||[]).some(o=>o.t===t) ? '已打' : '', opener,
+                u('tyc'), u('qcc'), u('qxb'), u('baidu')].map(cell).join(','));
+  });
+  downloadCSV(lines, '亨通_今日开发清单_' + t + '.csv');
+  toast('已导出今日清单 ' + ids.length + ' 家（带核查链接与开场话术）');
+}
+
 /* ====== 新增公司 ====== */
 $('#btn-add').addEventListener('click', ()=>{
   const sel = $('#ad-ch');
@@ -1679,6 +1885,50 @@ $('#ad-go').addEventListener('click', ()=>{
                src:'手动录入', adv:'自拓客户：先确认对方办活动的频次与城市分布，再决定谈单项目还是年度框架。'});
   saveCUS(); mergeCUS(); renderNav(); render(); closeModal();
   toast('已加入名单：' + n);
+});
+
+/* ====== 批量导入线索 ====== */
+function parseImport(){
+  const norm = s => String(s||'').replace(/[\s（）()]/g,'').replace(/，/g,',').toLowerCase();
+  const seen = new Set(DATA.rows.map(r=>norm(r.n)));
+  const out = [], dup = [];
+  ($('#im-text').value || '').split(/\r?\n/).forEach(line=>{
+    const parts = line.split(/[,\t，]/).map(x=>x.trim());
+    const n = parts[0] || '';
+    if(n.length < 3) return;
+    const key = norm(n);
+    if(seen.has(key)){ dup.push(n); return; }
+    seen.add(key);
+    out.push({n:n, c:parts[1]||'', b:parts[2]||''});
+  });
+  return {out, dup};
+}
+function updateImportPreview(){
+  const {out, dup} = parseImport();
+  $('#im-preview').innerHTML = `准备导入 <b style="color:var(--brand)">${out.length}</b> 家` +
+    (dup.length ? ` · <span style="color:var(--amber)">跳过已在名单 / 本批重复 ${dup.length} 家</span>` : '') +
+    (out.length ? `<div style="color:var(--txt3);margin-top:5px;font-size:11px">预览：${esc(out.slice(0,3).map(x=>x.n).join('、'))}${out.length>3?' …':''}</div>` : '');
+}
+$('#btn-import').addEventListener('click', ()=>{
+  $('#im-text').value = ''; $('#im-ev').value = '';
+  updateImportPreview(); openModal('#modal-import');
+  setTimeout(()=>$('#im-text').focus(), 50);
+});
+$('#im-text').addEventListener('input', updateImportPreview);
+$('#im-go').addEventListener('click', ()=>{
+  const {out, dup} = parseImport();
+  if(!out.length){ toast('没有可导入的公司名（可能都已在名单里）'); return; }
+  const ev = $('#im-ev').value.trim();
+  out.forEach((x,j)=>{
+    const id = 'u' + Date.now().toString(36) + j + Math.random().toString(36).slice(2,4);
+    ORIG_TIER[id] = 'C';
+    CUSTOM.push({i:id, n:x.n, c:x.c, b:x.b,
+                 e:ev || '批量导入', s:'我新增的', h:MY_CH,
+                 prov:'', reg:'', type:'其他活动类客户', tier:'C', theme:'',
+                 src:'批量导入', adv:'自拓客户：先确认对方办活动的频次与城市分布，再决定谈单项目还是年度框架。'});
+  });
+  saveCUS(); mergeCUS(); renderNav(); render(); closeModal();
+  toast('已导入 ' + out.length + ' 家' + (dup.length ? '，跳过重复 ' + dup.length + ' 家' : ''));
 });
 
 /* ====== 备份 / 恢复 ====== */
@@ -1987,6 +2237,8 @@ function boot(){
   applyTiers();
   loadEdits();
   applyEdits();
+  loadDaily();
+  ensureDaily();
   const fr = $('#f-reg');
   if(fr){
     const regs = [...new Set(DATA.rows.map(r=>r.reg).filter(x=>x && x!=='待核实'))].sort((a,b)=>a.localeCompare(b,'zh'));
