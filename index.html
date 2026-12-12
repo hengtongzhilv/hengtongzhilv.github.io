@@ -153,9 +153,18 @@ tbody tr.st-drop{opacity:.42}
   background:var(--line2);color:var(--txt3);white-space:nowrap;border:1px solid transparent}
 .mini.type{background:#f0f4fb;color:#5a6b8c;border-color:#e4eaf6}
 .mini.reg{background:#f4f7f4;color:#6a7c6a}
-.mini.tier{font-weight:700;color:#fff}
+.mini.tier{font-weight:700;color:#fff;cursor:pointer;font-family:inherit}
+.mini.tier:hover{filter:brightness(.9);box-shadow:0 0 0 2px var(--brand-bg)}
+.mini.tier.manual{box-shadow:0 0 0 1.5px var(--gold)}
+.mini.tier.manual::after{content:"✎";margin-left:3px;font-size:9px;opacity:.92}
 .mini.tS{background:var(--tierS)}.mini.tA{background:var(--tierA)}
 .mini.tB{background:var(--tierB)}.mini.tC{background:var(--tierC)}
+.tier-opt{display:flex;gap:7px;flex-wrap:wrap}
+.tier-opt .chip{padding:7px 13px}
+.tier-opt .chip.on[data-t="S"]{background:var(--tierS);border-color:var(--tierS)}
+.tier-opt .chip.on[data-t="A"]{background:var(--tierA);border-color:var(--tierA)}
+.tier-opt .chip.on[data-t="B"]{background:var(--tierB);border-color:var(--tierB)}
+.tier-opt .chip.on[data-t="C"]{background:var(--tierC);border-color:var(--tierC)}
 
 .pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:11.5px;
   border:1px solid transparent;cursor:pointer;background:var(--line2);color:var(--txt2)}
@@ -676,6 +685,29 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
   <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn primary" id="cfg-save">保存配置</button></div>
 </div>
 
+<div class="modal" id="modal-tier">
+  <div class="modal-hd">调整票量潜力 <button class="btn ghost sm" data-close>✕</button></div>
+  <div class="modal-bd">
+    <p style="font-size:14px;font-weight:600;color:var(--txt)" id="tr-name">—</p>
+    <p id="tr-info" style="color:var(--txt3);font-size:12px"></p>
+    <div class="field" style="margin-top:14px">
+      <label>改为 <span style="font-weight:400">（自动评估只是排优先级的参考，你实际跑出来的票量才算数）</span></label>
+      <div class="chips tier-opt" id="tr-pick">
+        <button class="chip" data-t="S">S 级 · 极高票量</button>
+        <button class="chip" data-t="A">A 级 · 高票量</button>
+        <button class="chip" data-t="B">B 级 · 常规</button>
+        <button class="chip" data-t="C">C 级 · 待验证</button>
+      </div>
+    </div>
+    <p style="color:var(--txt3);font-size:11.5px;margin:12px 0 0">调整只存在本机、随备份一起带走；左侧筛选、看板分布、导出 CSV、客户分组都会按新级别统计。手动调过的标签会带金框和 ✎ 角标。</p>
+  </div>
+  <div class="modal-ft">
+    <button class="btn danger" id="tr-reset" style="display:none">恢复自动评估</button>
+    <button class="btn" data-close>取消</button>
+    <button class="btn primary" id="tr-go">保存级别</button>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -718,8 +750,11 @@ let sortDir = 1;
 
 /* ====== 客户资料修正（本地覆盖层） ====== */
 const EDIT_KEY = 'airlist_edits_v1';
-let EDITS = {}, ORIG = {};
-function snapshot(){ ORIG = {}; DATA.rows.forEach(r=>ORIG[r.i] = {n:r.n, c:r.c, b:r.b, e:r.e}); }
+let EDITS = {}, ORIG = {}, ORIG_TIER = {};
+function snapshot(){
+  ORIG = {}; ORIG_TIER = {};
+  DATA.rows.forEach(r=>{ ORIG[r.i] = {n:r.n, c:r.c, b:r.b, e:r.e}; ORIG_TIER[r.i] = r.tier; });
+}
 function loadEdits(){
   try{ EDITS = JSON.parse(localStorage.getItem(EDIT_KEY) || '{}') || {}; }catch(e){ EDITS = {}; }
 }
@@ -734,6 +769,26 @@ function applyEdits(){
     if(c) ['n','c','b','e'].forEach(k=>{ if(EDITS[id][k] != null) c[k] = EDITS[id][k]; });
   });
 }
+
+/* ====== 票量潜力手动覆盖（自动评估可改） ====== */
+const TIER_KEY = 'airlist_tiers_v1';
+let TIEROV = {};
+function loadTiers(){
+  try{ TIEROV = JSON.parse(localStorage.getItem(TIER_KEY) || '{}') || {}; }catch(e){ TIEROV = {}; }
+}
+function saveTiers(){
+  try{ localStorage.setItem(TIER_KEY, JSON.stringify(TIEROV)); }catch(e){ toast('本地存储写入失败'); }
+}
+function applyTiers(){
+  DATA.rows.forEach(r=>{ if(ORIG_TIER[r.i] != null) r.tier = ORIG_TIER[r.i]; });
+  Object.keys(TIEROV).forEach(id=>{
+    const v = TIEROV[id];
+    if(['S','A','B','C'].indexOf(v) < 0) return;
+    const r = DATA.rows.find(x=>x.i===id); if(r) r.tier = v;
+    const c = CUSTOM.find(x=>x.i===id); if(c) c.tier = v;
+  });
+}
+function origTier(id){ return ORIG_TIER[id] != null ? ORIG_TIER[id] : 'C'; }
 
 /* ====== 情报核查渠道 + 核查进度 ====== */
 const EXT_KEY = 'airlist_extcfg_v1';
@@ -1162,7 +1217,7 @@ function render(){
       <td class="ck">${gone?'':`<input type="checkbox" class="rowck" data-ck="${r.i}" ${SEL.has(r.i)?'checked':''}>`}</td>
       <td><div class="c-name">${esc(r.n)}${s.p===1?' <span class="tag prio">★</span>':''}</div>
         <div class="c-sub">
-          ${r.tier?`<span class="mini tier t${r.tier}" title="票量潜力 ${r.tier} 级">${r.tier} 级</span>`:''}
+          ${r.tier?`<button class="mini tier t${r.tier} ${TIEROV[r.i]?'manual':''}" data-tier="${r.i}" title="票量潜力 ${r.tier} 级${TIEROV[r.i]?'（手动调整，自动评估为 '+origTier(r.i)+' 级）':''} · 点击调整">${r.tier} 级</button>`:''}
           ${r.type?`<span class="mini type">${esc(r.type)}</span>`:''}
           ${r.src?`<span class="mini" title="来源">${esc(r.src)}</span>`:''}
         </div></td>
@@ -1214,7 +1269,7 @@ function openDrawer(id){
   $('#dw-name').textContent = r.n;
   $('#dw-meta').innerHTML = `<span>${esc(chName(r.h))}</span><span>·</span><span>${esc(r.s)}</span>${r.c?`<span>·</span><span>${esc(r.c)}</span>`:''}`;
   const tierName = {S:'极高票量', A:'高票量', B:'常规', C:'待验证'};
-  $('#dw-profile').innerHTML = `<div class="profile-hd">客户画像 · 自动评估</div>
+  $('#dw-profile').innerHTML = `<div class="profile-hd">客户画像 · 自动评估 <button class="ext-cfg" data-ptier="${r.i}" title="手动调整票量潜力">✎ 调整潜力</button></div>
     <div class="profile-grid">
       <div class="pf-item"><span>票量潜力</span><b style="color:${r.tier?TIER_CSS[r.tier]:'inherit'}">${r.tier||'—'} 级 ${tierName[r.tier]||''}</b></div>
       <div class="pf-item"><span>客户类型</span><b>${esc(r.type||'—')}</b></div>
@@ -1418,6 +1473,9 @@ $('#bulkbar').addEventListener('click', e=>{
 });
 
 $('#tb').addEventListener('click', e=>{
+  // 点票量潜力标签直接调整
+  const tb = e.target.closest('[data-tier]');
+  if(tb){ e.stopPropagation(); openTierModal(tb.dataset.tier); return; }
   // 删除单条
   const db = e.target.closest('[data-del-row]');
   if(db){
@@ -1530,7 +1588,7 @@ $('#btn-help').addEventListener('click', ()=>{
     <p style="margin-top:12px"><b>怎么高效用？</b></p>
     <ul>
       <li><b>总览看板</b>：左侧「◈ 总览看板」看行业 / 大区 / 潜力 / 客户类型 / 城市 / 来源分布和跟进漏斗。所有色块和条形都能点，点完自动回到名单。</li>
-      <li><b>潜力分级</b>：S 极高票量、A 高票量、B 常规、C 待验证，按活动规模与频次自动评估。顶部「全部潜力」可单独筛，用来排每天的打电话顺序。</li>
+      <li><b>潜力分级（可手动改）</b>：S 极高票量、A 高票量、B 常规、C 待验证，默认按活动规模与频次自动评估，只是排优先级的参考。<b>直接点列表里公司名下方的「S 级 / A 级」小标签</b>（或详情画像右上角「✎ 调整潜力」）就能改成你实际了解到的级别；改过的标签带金框和 ✎，筛选、看板分布、导出、分组都会按新级别算。弹窗里「恢复自动评估」可还原。</li>
       <li><b>客户画像与切入建议</b>：点任意一行进右侧抽屉，顶部会显示该客户的潜力、类型、区域、线索来源，以及一条针对这个类型的首次开口方向。</li>
       <li><b>先打「已成交 / 有跟进」之外的高价值池</b>：左边选行业 → 上面点 S/A 潜力 → 点「★ 重点」标记你最想打的。</li>
       <li><b>一键记录</b>：行内点 ★ 标记重点；点行进详情，状态用五个 chip 切，写一句就按「保存记录」，会自动留时间戳。</li>
@@ -1548,7 +1606,7 @@ $('#btn-help').addEventListener('click', ()=>{
       <li><b>话术模板</b>：写跟进记录时用快捷模板，或点「✍ 生成开场话术」按这家客户的切入方向生成一段可直接改的首次开口文本。</li>
       <li><b>资料修正</b>：详情底部「编辑资料」可改正城市、业务、证据等字段；修改只存在本机、随备份一起带走，随时能「还原原始资料」。</li>
       <li><b>快捷键</b>：<b>/</b> 或 <b>Ctrl/⌘ + K</b> 聚焦搜索，<b>Esc</b> 关闭抽屉 / 弹窗。</li>
-      <li><b>备份 / 恢复</b>：跟进记录、客户分组、资料修正、自定义公司、已删除列表都在本机浏览器里。换电脑或清缓存前，到「导出 → 备份全部跟进数据」存成 JSON；新机器点「恢复备份」导入即可。</li>
+      <li><b>备份 / 恢复</b>：跟进记录、客户分组、资料修正、自定义公司、已删除列表、核查渠道配置、票量潜力手动调整都在本机浏览器里。换电脑或清缓存前，到「导出 → 备份全部跟进数据」存成 JSON；新机器点「恢复备份」导入即可。</li>
     </ul>
     <p style="margin-top:12px;color:var(--txt3);font-size:12px">共 ${DATA.total} 条，${CHAPTERS.length} 大行业、${new Set(DATA.rows.map(r=>r.s)).size} 个细分方向。城市列已按行政区划归一，清洗掉资质等级等脏值，剩余无法确认的标为「待核实」；潜力、类型、区域、来源、切入建议为规则自动评估，仅供排优先级参考。名单中凡是有工商注册承办主体的活动 IP，都已替换成公司全称；查不到承办主体的条目已单独归入附录、不进本表。签约前仍建议在国家企业信用信息公示系统复核。</p>`;
   openModal('#modal-help');
@@ -1614,6 +1672,7 @@ $('#ad-go').addEventListener('click', ()=>{
   const n = $('#ad-name').value.trim();
   if(n.length < 3){ toast('请填写公司全称（至少 3 个字）'); $('#ad-name').focus(); return; }
   const id = 'u' + Date.now().toString(36);
+  ORIG_TIER[id] = 'C';
   CUSTOM.push({i:id, n:n, c:$('#ad-city').value.trim(), b:$('#ad-biz').value.trim(),
                e:$('#ad-ev').value.trim() || '手动新增', s:'我新增的', h:$('#ad-ch').value || MY_CH,
                prov:'', reg:'', type:'其他活动类客户', tier:'C', theme:'',
@@ -1624,7 +1683,7 @@ $('#ad-go').addEventListener('click', ()=>{
 
 /* ====== 备份 / 恢复 ====== */
 $('#bk-save').addEventListener('click', ()=>{
-  const pack = {v:3, at:today(), state:ST, deleted:[...DEL], custom:CUSTOM, views:SAVED, edits:EDITS, extcfg:EXTCFG};
+  const pack = {v:4, at:today(), state:ST, deleted:[...DEL], custom:CUSTOM, views:SAVED, edits:EDITS, extcfg:EXTCFG, tiers:TIEROV};
   const blob = new Blob([JSON.stringify(pack, null, 1)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -1643,9 +1702,10 @@ $('#bk-file').addEventListener('change', e=>{
       const p = JSON.parse(fr.result);
       if(!p || typeof p!=='object') throw new Error('格式不对');
       const nState = Object.keys(p.state||{}).length, nDel = (p.deleted||[]).length, nCus = (p.custom||[]).length,
-            nView = (p.views||[]).length, nEdit = Object.keys(p.edits||{}).length, nExt = p.extcfg ? 1 : 0;
-      if(nState + nDel + nCus + nView + nEdit + nExt === 0) throw new Error('文件里没有数据');
-      if(!confirm(`将恢复：跟进记录 ${nState} 条、已删除 ${nDel} 条、自定义新增 ${nCus} 条、客户分组 ${nView} 个、资料修正 ${nEdit} 条、核查渠道配置 ${nExt} 份。\n\n这会覆盖当前的跟进状态，确定继续？`)) return;
+            nView = (p.views||[]).length, nEdit = Object.keys(p.edits||{}).length, nExt = p.extcfg ? 1 : 0,
+            nTier = Object.keys(p.tiers||{}).length;
+      if(nState + nDel + nCus + nView + nEdit + nExt + nTier === 0) throw new Error('文件里没有数据');
+      if(!confirm(`将恢复：跟进记录 ${nState} 条、已删除 ${nDel} 条、自定义新增 ${nCus} 条、客户分组 ${nView} 个、资料修正 ${nEdit} 条、核查渠道配置 ${nExt} 份、潜力手动调整 ${nTier} 条。\n\n这会覆盖当前的跟进状态，确定继续？`)) return;
       // 先撤掉旧的资料修正，避免残留覆盖
       Object.keys(EDITS).forEach(id=>{
         const o = ORIG[id]; if(!o) return;
@@ -1656,8 +1716,11 @@ $('#bk-file').addEventListener('change', e=>{
       SAVED = p.views || []; EDITS = p.edits || {}; activeView = '';
       const ec = p.extcfg || {};
       EXTCFG = {off: Array.isArray(ec.off)?ec.off:[], custom: Array.isArray(ec.custom)?ec.custom:[]};
-      saveST(); saveDEL(); saveCUS(); saveViews(); saveEdits(); saveExtCfg();
-      mergeCUS(); applyEdits(); renderNav(); render();
+      TIEROV = p.tiers || {};
+      saveST(); saveDEL(); saveCUS(); saveViews(); saveEdits(); saveExtCfg(); saveTiers();
+      mergeCUS();
+      CUSTOM.forEach(c=>{ if(ORIG_TIER[c.i] == null) ORIG_TIER[c.i] = c.tier || 'C'; });
+      applyEdits(); applyTiers(); renderNav(); render();
       closeModal(); toast('恢复成功：' + nState + ' 条跟进记录');
     }catch(err){ toast('恢复失败：' + (err.message || '不是有效的备份文件')); }
     e.target.value = '';
@@ -1792,6 +1855,46 @@ $('#cfg-save').addEventListener('click', ()=>{
   toast('核查渠道配置已保存');
 });
 
+/* ====== 票量潜力手动调整 ====== */
+let tierCur = null;
+function openTierModal(id){
+  const r = DATA.rows.find(x=>x.i===id); if(!r) return;
+  tierCur = id;
+  $('#tr-name').textContent = r.n;
+  const ov = TIEROV[id];
+  $('#tr-info').innerHTML = ov
+    ? `自动评估为 <b>${origTier(id)} 级</b>，你已手动调成 <b>${r.tier} 级</b>。改完筛选、看板、导出都会按新级别统计。`
+    : `当前自动评估为 <b>${r.tier} 级</b>（${({S:'极高票量',A:'高票量',B:'常规',C:'待验证'})[r.tier]||'—'}）。如果你实际了解到这家票量更大 / 更小，直接改。`;
+  $('#tr-pick').querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', b.dataset.t===r.tier));
+  $('#tr-reset').style.display = ov ? '' : 'none';
+  openModal('#modal-tier');
+}
+$('#dw-profile').addEventListener('click', e=>{
+  const b = e.target.closest('[data-ptier]'); if(!b) return;
+  openTierModal(b.dataset.ptier);
+});
+$('#tr-pick').addEventListener('click', e=>{
+  const b = e.target.closest('.chip'); if(!b) return;
+  $('#tr-pick').querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');
+});
+function afterTierChange(msg){
+  closeModal(); render();
+  if(tierCur && $('#drawer').classList.contains('open')) openDrawer(tierCur);
+  toast(msg);
+}
+$('#tr-go').addEventListener('click', ()=>{
+  const on = $('#tr-pick').querySelector('.chip.on');
+  if(!on || !tierCur){ toast('先选一个级别'); return; }
+  TIEROV[tierCur] = on.dataset.t; saveTiers(); applyTiers();
+  afterTierChange('票量潜力已调整为 ' + on.dataset.t + ' 级');
+});
+$('#tr-reset').addEventListener('click', ()=>{
+  if(!tierCur) return;
+  delete TIEROV[tierCur]; saveTiers(); applyTiers();
+  afterTierChange('已恢复自动评估 ' + origTier(tierCur) + ' 级');
+});
+
 const TPL = [
   ['首次触达','首次联系，介绍企业团队机票 / 差旅统筹服务，确认对方全年活动与出行计划。'],
   ['已发方案','已发送服务方案与报价，等待对方反馈。'],
@@ -1880,6 +1983,8 @@ function boot(){
   loadViews();
   loadExtCfg();
   snapshot();
+  loadTiers();
+  applyTiers();
   loadEdits();
   applyEdits();
   const fr = $('#f-reg');
