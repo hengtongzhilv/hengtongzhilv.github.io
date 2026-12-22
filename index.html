@@ -242,6 +242,38 @@ tbody tr.st-gone .c-name{text-decoration:line-through;text-decoration-color:#c9c
 .modal-bd li{margin:5px 0}
 .modal-ft{padding:12px 20px;border-top:1px solid var(--line2);display:flex;gap:8px;justify-content:flex-end}
 
+/* ===== 新增公司弹窗（精致版） ===== */
+.ad-modal{width:560px}
+.ad-hd{display:flex;align-items:center;gap:12px;padding:20px 22px 16px;border-bottom:1px solid var(--line2);background:linear-gradient(180deg,#fafcff,#fff)}
+.ad-ico{width:38px;height:38px;flex:none;border-radius:11px;color:#fff;font-size:21px;font-weight:500;line-height:1;
+  display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#5b86f8,#3c6ff0);
+  box-shadow:0 6px 14px rgba(60,111,240,.24)}
+.ad-tt{min-width:0}
+.ad-tt b{display:block;font-size:15.5px;font-weight:650;color:var(--txt);letter-spacing:.2px}
+.ad-tt span{display:block;font-size:11.5px;color:var(--txt3);margin-top:2px}
+.ad-hd .btn{margin-left:auto}
+.ad-bd{padding:16px 22px 4px;line-height:1.5}
+.ad-row{display:grid;grid-template-columns:1fr 1.4fr;gap:12px}
+.ad-bd .field{margin-bottom:12px}
+.ad-bd .field label{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:650;color:#48556a;letter-spacing:.4px;margin-bottom:6px}
+.ad-bd .field label em{font-style:normal;font-weight:500;font-size:10px;letter-spacing:.2px;color:var(--brand);background:var(--brand-bg);border-radius:4px;padding:1px 6px}
+.ad-bd input[type=text],.ad-bd select{width:100%;height:38px;padding:0 12px;border:1px solid #dde3ec;border-radius:9px;
+  background:#fbfcfe;font-size:13px;color:var(--txt);outline:none;transition:border-color .15s,box-shadow .15s,background .15s}
+.ad-bd input[type=text]::placeholder{color:#a6b0c0}
+.ad-bd input[type=text]:hover,.ad-bd select:hover{border-color:#c8d2e2;background:#fff}
+.ad-bd input[type=text]:focus,.ad-bd select:focus{border-color:var(--brand);background:#fff;box-shadow:0 0 0 3px rgba(60,111,240,.13)}
+.ad-bd select{appearance:none;-webkit-appearance:none;padding-right:30px;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23697a92' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 11px center}
+.ad-hint{font-size:11px;color:var(--txt3);margin-top:5px;transition:color .15s}
+.ad-hint.warn{color:var(--red)}
+.ad-hint.ok{color:var(--green)}
+.ad-tip{margin:0 0 6px;background:#f7f9fc;border:1px solid #edf1f7;border-radius:9px;padding:8px 12px;
+  font-size:11.5px;color:var(--txt2);line-height:1.65}
+.ad-tip b{color:var(--txt);font-weight:600}
+.ad-ft{padding:13px 22px;align-items:center}
+.ad-local{margin-right:auto;font-size:11px;color:var(--txt3)}
+
 .empty{padding:70px 20px;text-align:center;color:var(--txt3)}
 .empty b{display:block;font-size:15px;color:var(--txt2);margin-bottom:6px}
 
@@ -324,6 +356,13 @@ td.ck input,th.ck input{width:15px;height:15px;cursor:pointer;accent-color:var(-
   .drawer{width:100%}
   thead th:nth-child(4),tbody td:nth-child(4){display:none}
   .dash{padding:14px}
+}
+@media(max-width:560px){
+  .ad-row{grid-template-columns:1fr}
+  .ad-bd{padding:16px 18px 4px}
+  .ad-hd{padding:18px 18px 14px}
+  .ad-ft{padding:12px 18px;flex-wrap:wrap}
+  .ad-local{width:100%;margin-bottom:4px}
 }
 body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
 #lock{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;
@@ -634,19 +673,43 @@ body.locked .app, body.locked .mnav, body.locked .mask{display:none !important}
   </div>
 </div>
 
-<div class="modal" id="modal-add">
-  <div class="modal-hd">新增公司 <button class="btn ghost sm" data-close>✕</button></div>
-  <div class="modal-bd">
-    <p style="color:var(--txt3);font-size:12px">自己发现的客户可以直接加进来，和原有名单一样能跟进、打标、导出。</p>
-    <div class="field"><label>公司全称 <span style="color:var(--red)">*</span></label>
-      <input id="ad-name" placeholder="例如：北京某某国际会议展览有限公司"></div>
-    <div class="field"><label>城市</label><input id="ad-city" placeholder="北京"></div>
-    <div class="field"><label>所属行业 / 分类</label>
-      <select id="ad-ch"></select></div>
-    <div class="field"><label>业务 / 备注</label><input id="ad-biz" placeholder="会务执行、年会承办…"></div>
-    <div class="field"><label>线索来源 / 证据</label><input id="ad-ev" placeholder="BOSS直聘在招会务执行岗"></div>
+<div class="modal ad-modal" id="modal-add">
+  <div class="ad-hd">
+    <div class="ad-ico">＋</div>
+    <div class="ad-tt">
+      <b>新增公司</b>
+      <span>自己发现的客户，录入后一样能跟进、打标、导出</span>
+    </div>
+    <button class="btn ghost sm" data-close>✕</button>
   </div>
-  <div class="modal-ft">
+  <div class="modal-bd ad-bd">
+    <div class="field">
+      <label>公司全称 <em>必填</em></label>
+      <input id="ad-name" type="text" autocomplete="off" placeholder="例如：北京某某国际会议展览有限公司">
+      <div class="ad-hint" id="ad-name-hint">建议填工商全称，至少 3 个字 · 便于外部核查</div>
+    </div>
+    <div class="ad-row">
+      <div class="field">
+        <label>城市</label>
+        <input id="ad-city" type="text" autocomplete="off" placeholder="北京">
+      </div>
+      <div class="field">
+        <label>所属行业 / 分类</label>
+        <select id="ad-ch"></select>
+      </div>
+    </div>
+    <div class="field">
+      <label>业务 / 备注</label>
+      <input id="ad-biz" type="text" autocomplete="off" placeholder="会务执行、年会承办…">
+    </div>
+    <div class="field">
+      <label>线索来源 / 证据</label>
+      <input id="ad-ev" type="text" autocomplete="off" placeholder="BOSS直聘在招会务执行岗">
+    </div>
+    <div class="ad-tip"><b>小提示：</b>城市填了才进大区筛选；线索来源 / 证据会一直留在详情里，方便回头复盘。</div>
+  </div>
+  <div class="modal-ft ad-ft">
+    <span class="ad-local">仅保存在本机浏览器 · 随备份带走</span>
     <button class="btn" data-close>取消</button>
     <button class="btn primary" id="ad-go">加入名单</button>
   </div>
@@ -1013,7 +1076,8 @@ mergeCUS();
 const SHORT_CH = { '一、医学会议':'医学会议', '二、演艺/演唱会/音乐节':'演艺/演出',
   '三、公关活动':'公关活动', '四、体育/电竞/影视/会展/MICE':'体育/影视/会展',
   '五、其他高票量行业与全新行业':'其他行业', '六、活动承办与执行机构（非招标渠道补全 · 2026-10-22）':'活动承办',
-  '七、招聘渠道反查新增（2026-10-26 · 会务/公关/活动岗位）':'招聘反查新增' };
+  '七、招聘渠道反查新增（2026-10-26 · 会务/公关/活动岗位）':'招聘反查新增',
+  '八、我新增的客户':'我新增的客户' };
 const chName = c => SHORT_CH[c] || c;
 const STATUS = {new:['未跟进','new'],contact:['已联系','contact'],quoting:['报价中','quoting'],done:['已成交','done'],drop:['已放弃','drop']};
 const esc = s => String(s||'').replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -1867,16 +1931,26 @@ function exportDaily(){
 }
 
 /* ====== 新增公司 ====== */
+function adHint(){
+  const el = $('#ad-name-hint'); if(!el) return;
+  const n = ($('#ad-name').value || '').trim();
+  if(!n){ el.className = 'ad-hint'; el.textContent = '建议填工商全称，至少 3 个字 · 便于外部核查'; }
+  else if(n.length < 3){ el.className = 'ad-hint warn'; el.textContent = '至少 3 个字，还差 ' + (3 - n.length) + ' 个字'; }
+  else { el.className = 'ad-hint ok'; el.textContent = '✓ 已填 ' + n.length + ' 个字，可以加入名单'; }
+}
+$('#ad-name').addEventListener('input', adHint);
 $('#btn-add').addEventListener('click', ()=>{
   const sel = $('#ad-ch');
   sel.innerHTML = CHAPTERS.map(c=>`<option value="${c}">${chName(c)}</option>`).join('')
-                + `<option value="${MY_CH}" selected>${chName(MY_CH)}</option>`;
+                + (CHAPTERS.indexOf(MY_CH) >= 0 ? '' : `<option value="${MY_CH}">${chName(MY_CH)}</option>`);
+  sel.value = MY_CH;
   ['#ad-name','#ad-city','#ad-biz','#ad-ev'].forEach(s=>$(s).value='');
+  adHint();
   openModal('#modal-add'); setTimeout(()=>$('#ad-name').focus(), 50);
 });
 $('#ad-go').addEventListener('click', ()=>{
   const n = $('#ad-name').value.trim();
-  if(n.length < 3){ toast('请填写公司全称（至少 3 个字）'); $('#ad-name').focus(); return; }
+  if(n.length < 3){ adHint(); toast('请填写公司全称（至少 3 个字）'); $('#ad-name').focus(); return; }
   const id = 'u' + Date.now().toString(36);
   ORIG_TIER[id] = 'C';
   CUSTOM.push({i:id, n:n, c:$('#ad-city').value.trim(), b:$('#ad-biz').value.trim(),
