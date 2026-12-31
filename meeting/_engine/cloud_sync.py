@@ -37,7 +37,7 @@ def log(m):
     print(m, flush=True)
 
 
-MIN_INTERVAL = int(os.environ.get('MEETING_MIN_INTERVAL', '540'))   # 秒，默认 9 分钟
+MIN_INTERVAL = int(os.environ.get('MEETING_MIN_INTERVAL', '240'))   # 秒，默认 4 分钟
 DAILY_CAP = int(os.environ.get('MEETING_DAILY_CAP', '900'))        # 每天最多抓这次数
 USAGE = None
 
