@@ -83,6 +83,20 @@ line-height:1.95;border-top:1px dashed #e5e8ee}
 margin:15px 2px 8px;font-weight:500}
 .grp::after{content:'';flex:1;height:1px;background:#e5e8ee}
 .grp b{color:#1e3a5f;font-size:12.5px}
+.kpi>div{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.kpi>div.on{background:#eaf1fb}
+.kpi>div.on b,.kpi>div.on span{color:#1e3a5f}
+.fbar{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#1e3a5f;background:#eaf1fb;
+border-radius:9px;padding:9px 11px;margin:0 0 10px}
+.fbar a{margin-left:auto;color:#5b6472;cursor:pointer;text-decoration:underline}
+#mine{margin:16px 0 2px}
+#mine .mt{font-size:12px;color:#8b93a1;letter-spacing:.06em;font-weight:500;margin:0 2px 8px}
+.mcard{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e8eaef;border-radius:12px;
+padding:12px 14px;margin-bottom:8px;cursor:pointer}
+.mcard:hover{border-color:#cfd8e6}
+.mcard b{font-size:14.5px;color:#1e3a5f;font-weight:600}
+.mcard i{font-size:11.5px;color:#9aa3b2;font-style:normal;margin-left:auto}
+.mcard .mx{color:#c0c7d2;font-size:17px;line-height:1;padding:0 2px}
 .row.vip{box-shadow:0 0 0 1.5px #e3c98d,0 2px 8px rgba(176,138,46,.13)}
 .vstar{color:#b08a2e;font-size:12px;margin-right:5px}
 .meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12.5px;color:#334155}
@@ -118,6 +132,7 @@ padding:4.5px 10px;font-size:11.5px;cursor:pointer;line-height:1.4}
       <button id="find">查找</button>
     </div>
     <div class="hint">会议名称不公开，需输入主办方全称（含年份、场次，如「2027 华北医学会年会」）。<br>名称匹配后，请输入差旅顾问提供的 8 位访问密钥。</div>
+    <div id="mine"></div>
     <div id="result"></div>
     <div id="intro">
       <div class="feat">
@@ -157,7 +172,63 @@ padding:4.5px 10px;font-size:11.5px;cursor:pointer;line-height:1.4}
 const $ = s => document.querySelector(s);
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const enc = new TextEncoder();
-let IDX = null, PROJ = null, KEY = null, TIMER = null, NAME = '';
+let IDX = null, PROJ = null, KEY = null, TIMER = null, NAME = '', FILTER = null;
+
+/* ===== 本机记住已解锁的会议：同一台设备输过一次，之后点链接直接进；换设备要重输 ===== */
+const UKEY = 'u_';
+function unlockedList(){
+  const out = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || k.indexOf(UKEY) !== 0) continue;
+      try {
+        const v = JSON.parse(localStorage.getItem(k));
+        if (v && v.id && v.k) out.push(v);
+      } catch (e) {}
+    }
+  } catch (e) {}
+  return out.sort((a, b) => (b.t || 0) - (a.t || 0));
+}
+function saveUnlocked(p, name, secret){
+  try {
+    localStorage.setItem(UKEY + p.id, JSON.stringify({id: p.id, n: name || '', k: secret, t: Date.now()}));
+  } catch (e) {}
+}
+function forgetUnlocked(id){ try { localStorage.removeItem(UKEY + id); } catch (e) {} }
+function drawMine(){
+  const box = $('#mine'); if (!box) return;
+  const list = unlockedList();
+  if (!list.length) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="mt">我进入过的会议</div>' + list.map(m =>
+    '<div class="mcard" onclick="openMine(\'' + m.id + '\')"><b>' + esc(m.n || '会议') + '</b>' +
+    '<i>直接进入</i><span class="mx" onclick="event.stopPropagation();delMine(\'' + m.id + '\')">×</span></div>'
+  ).join('');
+}
+function delMine(id){ forgetUnlocked(id); drawMine(); }
+async function openMine(id){
+  const m = unlockedList().find(x => x.id === id);
+  if (!m) return;
+  try {
+    await loadIndex();
+    const p = (IDX.projects || []).find(x => x.id === id);
+    if (!p) { $('#result').innerHTML = '<div class="card"><h2>这场会议已下线</h2><p>请联系差旅顾问获取新的入口。</p></div>'; return; }
+    const {data} = await decryptPayload(p, m.k);
+    KEY = m.k; PROJ = p; NAME = m.n;
+    saveUnlocked(p, m.n, m.k);
+    render(data); startTimer();
+    history.replaceState(null, '', '#/p/' + p.id);
+  } catch (e) {
+    forgetUnlocked(id); drawMine();
+    $('#result').innerHTML = '<div class="card"><h2>密钥已失效</h2><p>会议密钥可能被重置过，请重新输入会议全称和密钥。</p></div>';
+  }
+}
+function startTimer(){
+  if (TIMER) clearInterval(TIMER);
+  TIMER = setInterval(async () => {
+    try { const r = await decryptPayload(PROJ, KEY); render(r.data); } catch (e) {}
+  }, 240000);
+}
 
 const esc = s => (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm = s => (s || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
@@ -287,6 +358,14 @@ function mark(idx, v){
   window.scrollTo(0, y);
 }
 
+/* 点数字格 = 只看这一类；再点同一个或点「清除筛选」回到全部分组 */
+function kpiPick(k){
+  FILTER = (k === 'all' || FILTER === k) ? null : k;
+  if (!CURDATA) return;
+  render(CURDATA);
+  window.scrollTo(0, 0);
+}
+
 function render(data){
   if (!data) return;
   CURDATA = data;
@@ -306,41 +385,49 @@ function render(data){
 
   const its = CURITEMS;
   const st = data.stats || {};
-  const doneN = its.filter(i => getMk(i.name)).length;
-  const confirmed = st.confirmed != null ? st.confirmed
-    : its.filter(i => i.flight && i.dep !== '—' && i.arr !== '—' && (i.dep_t || i.arr_t)).length;
+  const isDone = i => !!getMk(i.name);
+  const rest = i => !isDone(i);
+  const fly = c => c === 'flying' || c === 'loop' || c === 'train';
+  const isConfirmed = i => !!(i.flight && i.dep !== '—' && i.arr !== '—' && (i.dep_t || i.arr_t));
+  const doneN = its.filter(isDone).length;
+  const confirmed = st.confirmed != null ? st.confirmed : its.filter(isConfirmed).length;
   const flying = st.flying != null ? st.flying : its.filter(i => i.code === 'flying' || i.code === 'loop').length;
   const landed = st.landed != null ? st.landed : its.filter(i => i.code === 'landed').length;
   const waiting = st.waiting != null ? st.waiting : its.filter(i => i.code === 'wait').length;
   const alert = its.filter(i => i.lvl >= 2).length;
 
-  $('#kpi').innerHTML = `
-    <div><b>${its.length}</b><span>总人数</span></div>
-    <div><b>${confirmed}</b><span>行程已确定</span></div>
-    <div><b>${flying}</b><span>在飞行中</span></div>
-    <div><b>${landed}</b><span>已落地</span></div>
-    <div><b>${waiting}</b><span>未起飞</span></div>
-    <div class="r"><b>${alert}</b><span>需关注</span></div>`;
+  /* 六个数字格都能点：点一下只看这一类，再点一次或点「清除筛选」恢复 */
+  const KP = [['all', its.length, '总人数', ''], ['confirmed', confirmed, '行程已确定', ''],
+    ['fly', flying, '在飞行中', ''], ['landed', landed, '已落地', ''],
+    ['wait', waiting, '未起飞', ''], ['alert', alert, '需关注', ' r']];
+  $('#kpi').innerHTML = KP.map(([k, v, l, c]) =>
+    `<div class="${c}${FILTER === k ? ' on' : ''}" onclick="kpiPick('${k}')"><b>${v}</b><span>${l}</span></div>`).join('');
 
-  const isDone = i => !!getMk(i.name);
-  const rest = i => !isDone(i);
-  const fly = c => c === 'flying' || c === 'loop' || c === 'train';
   const plain = i => !i.vip && rest(i) && i.lvl < 2;
-  const groups = [
-    ['重点嘉宾', its.filter(i => i.vip && rest(i))],
-    ['异常航班', its.filter(i => !i.vip && rest(i) && i.lvl >= 2)],
-    ['正在路上 · 飞行与车程', its.filter(i => plain(i) && fly(i.code))],
-    ['已落地 · 待接机', its.filter(i => plain(i) && i.code === 'landed')],
-    ['未起飞 · 待出发', its.filter(i => plain(i) && i.code === 'wait')],
-    ['待确认', its.filter(i => plain(i) && !fly(i.code) && i.code !== 'landed' && i.code !== 'wait')],
-    ['已接到 · 已完成', its.filter(i => isDone(i))],
-  ];
+  const KF = {confirmed: isConfirmed, fly: i => fly(i.code), landed: i => i.code === 'landed',
+    wait: i => i.code === 'wait', alert: i => i.lvl >= 2};
   let html = '';
-  groups.forEach(([t, arr]) => {
-    if (!arr.length) return;
-    html += `<div class="grp"><b>${t}</b><span>${arr.length}</span></div>`;
-    arr.forEach(i => { html += card(i, its.indexOf(i)); });
-  });
+  if (FILTER && KF[FILTER]) {
+    const sel = its.filter(KF[FILTER]);
+    const label = {confirmed: '行程已确定', fly: '在飞行中', landed: '已落地', wait: '未起飞', alert: '需关注'}[FILTER];
+    html += `<div class="fbar"><span>只看：${label} · ${sel.length} 人</span><a onclick="kpiPick('all')">清除筛选</a></div>`;
+    sel.forEach(i => { html += card(i, its.indexOf(i)); });
+  } else {
+    const groups = [
+      ['重点嘉宾', its.filter(i => i.vip && rest(i))],
+      ['异常航班', its.filter(i => !i.vip && rest(i) && i.lvl >= 2)],
+      ['正在路上 · 飞行与车程', its.filter(i => plain(i) && fly(i.code))],
+      ['已落地 · 待接机', its.filter(i => plain(i) && i.code === 'landed')],
+      ['未起飞 · 待出发', its.filter(i => plain(i) && i.code === 'wait')],
+      ['待确认', its.filter(i => plain(i) && !fly(i.code) && i.code !== 'landed' && i.code !== 'wait')],
+      ['已接到 · 已完成', its.filter(i => isDone(i))],
+    ];
+    groups.forEach(([t, arr]) => {
+      if (!arr.length) return;
+      html += `<div class="grp"><b>${t}</b><span>${arr.length}</span></div>`;
+      arr.forEach(i => { html += card(i, its.indexOf(i)); });
+    });
+  }
   $('#rows').innerHTML = html;
   $('#home').classList.add('hide');
   $('#detail').classList.remove('hide');
@@ -369,9 +456,9 @@ async function tryOpen(){
     const {data} = await decryptPayload(PROJ, s);
     KEY = s; $('#err').textContent = '';
     try { sessionStorage.setItem('k_' + PROJ.id, s); } catch (e) {}
+    saveUnlocked(PROJ, NAME, s);          // 这台设备记住，下次点链接直接进
     render(data);
-    if (TIMER) clearInterval(TIMER);
-    TIMER = setInterval(async () => { try { const r = await decryptPayload(PROJ, KEY); render(r.data); } catch (e) {} }, 300000);
+    startTimer();
     history.replaceState(null, '', '#/p/' + PROJ.id);
   } catch (e) {
     $('#go').disabled = false;
@@ -399,13 +486,22 @@ async function resume(){
   await loadIndex();
   const p = (IDX.projects || []).find(x => x.id === m[1]);
   if (!p) return;
-  let k = null;
+  let k = null, nm = '';
   try { k = sessionStorage.getItem('k_' + p.id); } catch (e) {}
-  if (!k) { $('#result').innerHTML = `<div class="card"><h2>请从会议名称进入</h2>
-      <p>该系统不保留会议列表，请返回首页输入会议完整名称后进入。</p></div>`; return; }
+  if (!k) {
+    const u = unlockedList().find(x => x.id === p.id);   // 本机记住过
+    if (u) { k = u.k; nm = u.n || ''; }
+  }
+  if (!k) {
+    $('#mine').innerHTML = '';
+    drawMine();
+    $('#result').innerHTML = `<div class="card"><h2>请先输入一次密钥</h2>
+      <p>这台设备还没记住这场会议。请在首页输入会议完整名称，再输入 8 位密钥；之后这台设备点链接就能直接进。</p></div>`;
+    return;
+  }
   try {
     const {data} = await decryptPayload(p, k);
-    KEY = k; PROJ = p; render(data);
+    KEY = k; PROJ = p; NAME = nm; render(data); startTimer();
   } catch (e) { history.replaceState(null, '', window.location.pathname); }
 }
 
@@ -414,14 +510,16 @@ $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') find(); });
 $('#reload').onclick = async () => { try { const r = await decryptPayload(PROJ, KEY); render(r.data); } catch (e) {} };
 $('#exit').onclick = () => {
   if (TIMER) { clearInterval(TIMER); TIMER = null; }
-  KEY = null; PROJ = null;
+  KEY = null; PROJ = null; FILTER = null;
   history.replaceState(null, '', window.location.pathname);
   $('#detail').classList.add('hide'); $('#home').classList.remove('hide');
   $('#result').innerHTML = ''; $('#q').value = '';
   const it = $('#intro'); if (it) it.classList.remove('hide');
   $('#ttl').textContent = '会议行程看板';
   $('#sub').textContent = '实时航班追踪 · 数据来自 OpenSky 全球 ADS-B 网络';
+  drawMine();                            // 刚看过的会议出现在首页「我进入过的会议」
 };
+drawMine();
 resume().catch(() => {});
 </script>
 </body>
