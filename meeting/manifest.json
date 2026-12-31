@@ -1,0 +1,20 @@
+{
+  "name": "亨通万里 · 会议行程看板",
+  "short_name": "行程看板",
+  "id": "/meeting/",
+  "start_url": "/meeting/",
+  "scope": "/meeting/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#0d1b2a",
+  "theme_color": "#1e3a5f",
+  "lang": "zh-CN",
+  "description": "嘉宾航班与列车行程实时追踪，落地倒计时、异常优先、重点嘉宾置顶",
+  "categories": ["productivity", "travel"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
