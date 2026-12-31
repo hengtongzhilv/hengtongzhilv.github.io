@@ -223,10 +223,36 @@ async function openMine(id){
     $('#result').innerHTML = '<div class="card"><h2>密钥已失效</h2><p>会议密钥可能被重置过，请重新输入会议全称和密钥。</p></div>';
   }
 }
+/* 云端每 4 分钟产一份"无姓名状态表" plane_<id>.json（只有行号、没有名字）。
+   这里按行号把姓名贴上去——名单始终只在浏览器里，云端从来看不见。
+   拿不到就沿用解密包里那份，页面照样能打开 */
+async function mergeLive(p, data){
+  try {
+    const lp = await getJSON('plane_' + p.id + '.json');
+    const rows = (lp && lp.rows) || {};
+    let n = 0;
+    (data.items || []).forEach(it => {
+      const s = rows[it.r];
+      if (!s) return;
+      ['code','txt','lvl','detail','pos','wx','dwx'].forEach(k => {
+        if (s[k] !== undefined) it[k] = s[k];
+      });
+      n++;
+    });
+    if (n) { data.live = 1; if (lp.gen) data.generated = lp.gen; }
+    data.liveN = n;
+  } catch (e) { data.live = 0; }
+  return data;
+}
+
 function startTimer(){
   if (TIMER) clearInterval(TIMER);
   TIMER = setInterval(async () => {
-    try { const r = await decryptPayload(PROJ, KEY); render(r.data); } catch (e) {}
+    try {
+      const r = await decryptPayload(PROJ, KEY);
+      await mergeLive(PROJ, r.data);
+      render(r.data);
+    } catch (e) {}
   }, 240000);
 }
 
@@ -372,10 +398,12 @@ function render(data){
   CURITEMS = data.items || [];
   window.CURDATA = data; window.CURITEMS = CURITEMS;
   if (data.name) { $('#ttl').textContent = data.name + ' · 行程看板'; }
-  $('#sub').textContent = '航班 + 列车行程追踪 · 航班位置来自 OpenSky 全球 ADS-B 网络';
+  $('#sub').textContent = '航班 + 列车行程追踪 · 航班位置来自全球 ADS-B 网络（adsb.lol / OpenSky）';
   let stampTxt = '生成于 ' + (data.generated || '') + ' · 每 4 分钟自动更新';
   if (data.generated) {
-    const t = Date.parse(String(data.generated).replace(' ', 'T') + ':00+08:00');
+    let g = String(data.generated).trim();
+    if (/^\d{2}-\d{2}\s/.test(g)) g = new Date().getFullYear() + '-' + g;   // 老格式补上日期
+    const t = Date.parse(g.replace(' ', 'T') + ':00+08:00');
     if (!isNaN(t)) {
       const lag = Math.round((Date.now() - t) / 60000);
       if (lag > 12) stampTxt += ' · <span style="color:#b91c1c;font-weight:600">已 ' + lag + ' 分钟未更新，数据可能滞后</span>';
@@ -457,6 +485,7 @@ async function tryOpen(){
     KEY = s; $('#err').textContent = '';
     try { sessionStorage.setItem('k_' + PROJ.id, s); } catch (e) {}
     saveUnlocked(PROJ, NAME, s);          // 这台设备记住，下次点链接直接进
+    await mergeLive(PROJ, data);          // 贴上云端最新一轮状态
     render(data);
     startTimer();
     history.replaceState(null, '', '#/p/' + PROJ.id);
@@ -501,13 +530,16 @@ async function resume(){
   }
   try {
     const {data} = await decryptPayload(p, k);
+    await mergeLive(p, data);
     KEY = k; PROJ = p; NAME = nm; render(data); startTimer();
   } catch (e) { history.replaceState(null, '', window.location.pathname); }
 }
 
 $('#find').onclick = find;
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') find(); });
-$('#reload').onclick = async () => { try { const r = await decryptPayload(PROJ, KEY); render(r.data); } catch (e) {} };
+$('#reload').onclick = async () => {
+  try { const r = await decryptPayload(PROJ, KEY); await mergeLive(PROJ, r.data); render(r.data); } catch (e) {}
+};
 $('#exit').onclick = () => {
   if (TIMER) { clearInterval(TIMER); TIMER = null; }
   KEY = null; PROJ = null; FILTER = null;
