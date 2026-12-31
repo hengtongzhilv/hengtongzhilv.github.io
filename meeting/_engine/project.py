@@ -39,6 +39,16 @@ IATA2ICAO = {
     'EU': 'UEA', 'GJ': 'CDC', 'TV': 'TBA', 'PN': 'CHB', '8L': 'LKE', 'KY': 'KNA',
     'QW': 'QDA', 'DR': 'DZH', 'GT': 'CGH', 'NS': 'HBH', 'FU': 'FZA', 'JR': 'JOY',
     'BK': 'OKA', 'AQ': 'AKJ', 'Q5': 'HXA', 'UQ': 'CUH', 'Y8': 'YZR', 'RY': 'CSH',
+    # 下面这些是国内最常见的几家，补上才不会"查不到位置"
+    'DZ': 'EPA',   # 东海航空
+    'JD': 'CBJ',   # 首都航空
+    'G5': 'HXA',   # 华夏航空
+    'A6': 'OTC',   # 湖南航空
+    'LT': 'LJJ',   # 龙江航空
+    'OQ': 'CQN',   # 重庆航空
+    'GY': 'CGZ',   # 多彩贵州
+    'HX': 'CRK',   # 香港航空
+    'NX': 'AMU',   # 澳门航空
 }
 
 TARGET = None
@@ -73,9 +83,12 @@ def parse_time(s, default_year=None):
     s = (s or '').strip()
     if not s:
         return None
-    for f in ('%Y-%m-%d %H:%M', '%m-%d %H:%M', '%Y/%m/%d %H:%M', '%Y-%m-%d'):
+    for f in ('%Y-%m-%d %H:%M', '%m-%d %H:%M', '%Y/%m/%d %H:%M', '%Y-%m-%d', '%H:%M'):
         try:
             d = datetime.strptime(s, f)
+            if f == '%H:%M':          # 只写了时分（名单里常见），按今天算
+                t = datetime.now()
+                return t.replace(hour=d.hour, minute=d.minute, second=0, microsecond=0)
             if d.year == 1900:
                 y = default_year or datetime.now().year
                 d = d.replace(year=y)
