@@ -50,6 +50,26 @@ box-shadow:0 1px 2px rgba(16,24,40,.05);overflow:hidden}
 font-size:11.5px;padding:0 4px 10px}
 .bar a{color:#1e3a5f;cursor:pointer;text-decoration:none}
 .ft{text-align:center;color:#a8b0be;font-size:11px;padding:16px 0 26px}
+#intro{margin-top:26px}
+.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.feat>div{background:#fff;border-radius:14px;padding:15px 14px;box-shadow:0 1px 3px rgba(16,24,40,.05)}
+.feat .h{display:flex;align-items:center;gap:7px}
+.feat .ic{font-size:15px;line-height:1}
+.feat b{font-size:13.5px;color:#111}
+.feat .ds{display:block;margin-top:7px;font-size:12px;color:#8b93a1;line-height:1.7}
+.steps{background:#fff;border-radius:16px;padding:17px 18px 6px;margin-top:11px;
+box-shadow:0 1px 3px rgba(16,24,40,.05)}
+.steps h3{margin:0 0 13px;font-size:13px;color:#1e3a5f;letter-spacing:.06em}
+.steps ol{margin:0;padding:0;list-style:none;counter-reset:s}
+.steps li{position:relative;padding:0 0 14px 27px;font-size:13.5px}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:1px;
+width:19px;height:19px;border-radius:50%;background:#eef2f8;color:#1e3a5f;font-size:11px;
+font-weight:600;display:flex;align-items:center;justify-content:center}
+.steps li span{display:block;color:#8b93a1;font-size:12px;margin-top:3px;line-height:1.65}
+.about{margin-top:14px;padding:15px 10px;text-align:center;color:#64748b;font-size:12px;
+line-height:1.95;border-top:1px dashed #e5e8ee}
+.about b{color:#1e3a5f;letter-spacing:.1em;font-size:13px;margin-right:7px}
+@media (max-width:640px){.feat{grid-template-columns:1fr}}
 .hide{display:none}
 </style>
 </head>
@@ -68,6 +88,27 @@ font-size:11.5px;padding:0 4px 10px}
     </div>
     <div class="hint">会议名称不公开，需输入主办方全称（含年份、场次，如「2027 华北医学会年会」）。<br>名称匹配后，请输入差旅顾问提供的 8 位访问密钥。</div>
     <div id="result"></div>
+    <div id="intro">
+      <div class="feat">
+        <div><div class="h"><span class="ic">✈️</span><b>实时位置</b></div>
+          <span class="ds">在飞航班的高度、地速、距目的地、推算落地时间，每 5 分钟刷新一次。</span></div>
+        <div><div class="h"><span class="ic">⏰</span><b>延误与天气</b></div>
+          <span class="ds">起飞延误、长时间无信号、出发城市降雨，该关注的自动置顶并标红。</span></div>
+        <div><div class="h"><span class="ic">🔐</span><b>只有你能进</b></div>
+          <span class="ds">会议全称加 8 位密钥，密钥只在你的浏览器里解密，服务器上只存密文。</span></div>
+      </div>
+      <div class="steps">
+        <h3>三步查到你的会议</h3>
+        <ol>
+          <li><b>拿到会议全称</b><span>向您的差旅顾问索取主办方全称，含年份和场次，例如「2027 华北医学会年会」。</span></li>
+          <li><b>在上方输入名称</b><span>会议名称不对外公开，必须一字不差才能匹配到。</span></li>
+          <li><b>输入 8 位密钥</b><span>填顾问发您的密钥，进入即见全员实时行程，无需注册、无需登录。</span></li>
+        </ol>
+      </div>
+      <div class="about">
+        <b>亨通万里</b>会议差旅服务｜机票 · 酒店 · 签证 代订｜支持 B 端月结
+      </div>
+    </div>
     <div class="ft">入口由您的差旅顾问提供 · 有疑问请直接联系</div>
   </div>
 </div>
@@ -145,6 +186,7 @@ function render(data){
 
 function showLock(name, p){
   NAME = name; PROJ = p;
+  const it = $('#intro'); if (it) it.classList.add('hide');
   $('#result').innerHTML = `<div class="card">
     <h2>已找到会议</h2>
     <p>请输入访问密钥（8 位字母数字，由您的差旅顾问提供）</p>
@@ -177,7 +219,7 @@ async function tryOpen(){
 
 async function find(){
   const name = $('#q').value.trim();
-  if (!name) { $('#result').innerHTML = ''; return; }
+  if (!name) { $('#result').innerHTML = ''; const it=$('#intro'); if (it) it.classList.remove('hide'); return; }
   await loadIndex();
   const h = await hashName(name);
   const p = (IDX.projects || []).find(x => x.h === h);
@@ -202,7 +244,7 @@ async function resume(){
   try {
     const {data} = await decryptPayload(p, k);
     KEY = k; PROJ = p; render(data);
-  } catch (e) { history.replaceState(null, '', '/meeting/'); }
+  } catch (e) { history.replaceState(null, '', window.location.pathname); }
 }
 
 $('#find').onclick = find;
@@ -211,9 +253,10 @@ $('#reload').onclick = async () => { try { const r = await decryptPayload(PROJ, 
 $('#exit').onclick = () => {
   if (TIMER) { clearInterval(TIMER); TIMER = null; }
   KEY = null; PROJ = null;
-  history.replaceState(null, '', '/meeting/');
+  history.replaceState(null, '', window.location.pathname);
   $('#detail').classList.add('hide'); $('#home').classList.remove('hide');
   $('#result').innerHTML = ''; $('#q').value = '';
+  const it = $('#intro'); if (it) it.classList.remove('hide');
   $('#ttl').textContent = '会议行程看板';
   $('#sub').textContent = '实时航班追踪 · 数据来自 OpenSky 全球 ADS-B 网络';
 };
