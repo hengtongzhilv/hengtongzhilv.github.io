@@ -700,7 +700,7 @@ def status_of(row, snap, state, out=None):
                       spd_kmh=(prev.get('spd') * 3.6 if prev and isinstance(prev.get('spd'), (int, float)) else None))
             return 'unknown', ('刚失去信号' if gap < 3 else '暂时无信号'), 1, [('上一轮还在飞，可能正在降落' if gap < 3 else '上次捕获 %.0f 分钟前，可能已落地或在覆盖盲区' % gap)]
     if arr_t and now > arr_t + timedelta(minutes=30):
-        return 'landed', '已落地（按时刻）', 0, ['已过计划到达 30 分钟以上']
+        return 'landed', '已落地（按时刻）', 0, ['按计划时刻应已到达，暂无实时信号（接机前建议电话确认）']
     if dep_t and now > dep_t + timedelta(minutes=90):
         return 'late_dep', '长时间无信号', 2, ['已过计划起飞 90 分钟仍无位置，建议人工核实']
     if dep_t and now > dep_t + timedelta(minutes=20):
