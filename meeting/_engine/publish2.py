@@ -122,7 +122,9 @@ def build_one(name, meta, reg, snap=None):
     st = json.load(open(spath, 'r', encoding='utf-8')) if os.path.exists(spath) else {}
 
     items = []
-    for r in rows:
+    plain = []          # 无姓名清单（航班号+城市+计划时刻），给云端算位置用
+    for ridx, r in enumerate(rows, 1):
+        rid = '%02d' % ridx
         if P.is_train(r.get('航班号')):
             P.enrich_train(r)     # 火车只填车次时，自动补站名与图定时刻
         pos = {}
@@ -145,7 +147,11 @@ def build_one(name, meta, reg, snap=None):
         m = re.search(r'(\d{4}[-/])?(\d{1,2})[-/](\d{1,2})', dep_t)
         if m:
             day = ('%s%s-%s' % (m.group(1) or '', m.group(2).zfill(2), m.group(3).zfill(2))).replace('/', '-')
-        items.append({'name': mask_name(r.get('姓名')), 'flight': (r.get('航班号') or '').strip(),
+        plain.append({'r': rid, 'f': (r.get('航班号') or '').strip(),
+                      'd': dep_city, 'a': arr_city, 'sd': dep_t,
+                      'sa': (r.get('计划到达') or '').strip(),
+                      'vip': 1 if vip not in ('', '0', '否', 'N', 'NO') else 0})
+        items.append({'r': rid, 'name': mask_name(r.get('姓名')), 'flight': (r.get('航班号') or '').strip(),
                       'dep': dep_city or '—', 'arr': arr_city or '—',
                       'dep_t': dep_t,
                       'arr_t': (r.get('计划到达') or '').strip(),
@@ -191,7 +197,7 @@ def build_one(name, meta, reg, snap=None):
     alert = stats['late']
     print('  ✓ %s：%d 人（重点 %d），在飞 %d，已落地 %d，待起飞 %d，异常 %d'
           % (name, len(items), stats['vip'], flying, stats['landed'], stats['waiting'], alert))
-    return {'n': len(items), 'flying': flying, 'alert': alert}
+    return {'n': len(items), 'flying': flying, 'alert': alert, 'plain': plain}
 
 
 def publish_all():
@@ -200,6 +206,7 @@ def publish_all():
     print('拉取一次全球快照，供所有会议共用…')
     snap = P.snapshot()
     out = []
+    plain_all = {}       # 每场会议的无姓名清单，单独存一份给云端
     for f in files:
         name = os.path.splitext(os.path.basename(f))[0]
         if name not in reg:
@@ -215,9 +222,14 @@ def publish_all():
             continue
         out.append({'h': name_hash(name), 'id': meta['id'], 'salt': meta['salt'],
                     'iter': meta['iter'], 'updated': datetime.now().strftime('%m-%d %H:%M')})
+        plain_all[meta['id']] = st.get('plain') or []
     # 保留已有 meta（salt/iter/key），写回
     save_keys(reg)
     os.makedirs(DATA, exist_ok=True)
+    # 无姓名清单：云端靠它知道"要盯哪几个航班"，里面没有一个人名
+    with open(os.path.join(DATA, 'flights.json'), 'w', encoding='utf-8') as f:
+        json.dump({'updated': datetime.now().strftime('%Y-%m-%d %H:%M'),
+                   'meetings': plain_all}, f, ensure_ascii=False, indent=1)
     idx = {'updated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'projects': out}
     with open(os.path.join(DATA, 'index.json'), 'w', encoding='utf-8') as f:
         json.dump(idx, f, ensure_ascii=False, indent=1)
