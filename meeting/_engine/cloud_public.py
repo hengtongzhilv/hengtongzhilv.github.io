@@ -30,6 +30,14 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
+# 云端 runner 是 UTC。计划时刻全是北京时间，不设这个会把"已过计划起飞 90 分钟"
+# 整体算慢 8 小时，全部误判成"待起飞"。必须在 import project 之前设好。
+os.environ['TZ'] = 'Asia/Shanghai'
+try:
+    time.tzset()
+except Exception:  # noqa: BLE001  Windows 没有 tzset，本机本来就是 CST
+    pass
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE)
 import project as P  # noqa: E402
