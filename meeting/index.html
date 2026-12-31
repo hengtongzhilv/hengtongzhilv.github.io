@@ -231,9 +231,10 @@ function card(i, idx){
   const mk = getMk(i.name);
   const d = mmdd(i.day || i.dep_t);
   const bits = [];
+  const isTr = !!i.train || i.code === 'train';
   if (i.dep_t || i.arr_t) {
-    bits.push(`<span><i>起飞</i><em>${esc(hm(i.dep_t) || '—')}</em></span>`);
-    bits.push(`<span><i>${pos.eta ? '参考落地' : '预计降落'}</i><em>${esc(pos.eta || hm(i.arr_t) || '—')}</em></span>`);
+    bits.push(`<span><i>${isTr ? '发车' : '起飞'}</i><em>${esc(hm(i.dep_t) || '—')}</em></span>`);
+    bits.push(`<span><i>${pos.eta ? '推算落地' : (isTr ? '预计到达' : '计划降落')}</i><em>${esc(pos.eta || hm(i.arr_t) || '—')}</em></span>`);
   }
   let posLine = '';
   if (pos.left_km != null) {
@@ -250,7 +251,10 @@ function card(i, idx){
     posLine = `<div class="pos">尚未起飞，航班位置待出发后显示</div>`;
   }
   const prog = (pos.pct != null) ? `<div class="prog"><span style="width:${Math.max(2, Math.round(pos.pct * 100))}%"></span></div>` : '';
-  const wxp = i.wx ? `<div class="wxp">出发地天气 ${esc(i.wx.city)} ${esc(i.wx.txt || '—')}${i.wx.t != null ? ' ' + i.wx.t + '°C' : ''}</div>` : '';
+  const wxArr = [];
+  if (i.wx) wxArr.push(`出发地 ${esc(i.wx.city)} ${esc(i.wx.txt || '—')}${i.wx.t != null ? ' ' + i.wx.t + '°C' : ''}`);
+  if (i.dwx) wxArr.push(`落地 ${esc(i.dwx.city)} ${esc(i.dwx.txt || '—')}${i.dwx.t != null ? ' ' + i.dwx.t + '°C' : ''}`);
+  const wxp = wxArr.length ? `<div class="wxp">天气 ${wxArr.join(' · ')}</div>` : '';
   const btn = MKS.map(([k, l]) =>
     `<button class="${mk === k ? 'on' : ''}" onclick="mark(${idx},'${k}')">${l}</button>`).join('') +
     (mk ? `<button class="rv" onclick="mark(${idx},'')">撤销</button>` : '');
@@ -279,6 +283,7 @@ function render(data){
   if (!data) return;
   CURDATA = data;
   CURITEMS = data.items || [];
+  window.CURDATA = data; window.CURITEMS = CURITEMS;
   if (data.name) { $('#ttl').textContent = data.name + ' · 行程看板'; }
   $('#sub').textContent = '航班 + 列车行程追踪 · 航班位置来自 OpenSky 全球 ADS-B 网络';
   let stampTxt = '生成于 ' + (data.generated || '') + ' · 每 4 分钟自动更新';
@@ -310,10 +315,16 @@ function render(data){
     <div class="r"><b>${alert}</b><span>需关注</span></div>`;
 
   const isDone = i => !!getMk(i.name);
+  const rest = i => !isDone(i);
+  const fly = c => c === 'flying' || c === 'loop' || c === 'train';
+  const plain = i => !i.vip && rest(i) && i.lvl < 2;
   const groups = [
-    ['重点嘉宾', its.filter(i => i.vip && !isDone(i))],
-    ['异常航班', its.filter(i => !i.vip && !isDone(i) && i.lvl >= 2)],
-    ['正在路上', its.filter(i => !i.vip && !isDone(i) && i.lvl < 2)],
+    ['重点嘉宾', its.filter(i => i.vip && rest(i))],
+    ['异常航班', its.filter(i => !i.vip && rest(i) && i.lvl >= 2)],
+    ['正在路上 · 飞行与车程', its.filter(i => plain(i) && fly(i.code))],
+    ['已落地 · 待接机', its.filter(i => plain(i) && i.code === 'landed')],
+    ['未起飞 · 待出发', its.filter(i => plain(i) && i.code === 'wait')],
+    ['待确认', its.filter(i => plain(i) && !fly(i.code) && i.code !== 'landed' && i.code !== 'wait')],
     ['已接到 ' + doneN + ' 人', its.filter(i => isDone(i))],
   ];
   let html = '';
