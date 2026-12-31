@@ -239,7 +239,11 @@ async function mergeLive(p, data){
       });
       n++;
     });
-    if (n) { data.live = 1; if (lp.gen) data.generated = lp.gen; }
+    if (n) {
+      data.live = 1;
+      if (lp.gen) data.generated = lp.gen;
+      if (lp.stats) data.stats = lp.stats;   // KPI 用云端实时统计，别用过期的解密包
+    }
     data.liveN = n;
   } catch (e) { data.live = 0; }
   return data;
