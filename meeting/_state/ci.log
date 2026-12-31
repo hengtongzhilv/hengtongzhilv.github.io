@@ -1,7 +1,11 @@
-清单里 3 场会议，共 55 条行程
-  ! 圆 22.6/108.4 失败 HTTP 429
-  adsb.lol：12 个圆，去重后 240 架（失败 1 个）
-  ✓ 1d05934e：33 行，在飞 0，已落地 6，待起飞 0，需关注 4
-  ✓ 8f15d1a0：10 行，在飞 0，已落地 2，待起飞 1，需关注 7
-  ✓ cdb535b3：12 行，在飞 0，已落地 11，待起飞 0，需关注 0
-完成：2026-12-31 23:17
+Traceback (most recent call last):
+  File "/home/runner/work/hengtongzhilv.github.io/hengtongzhilv.github.io/meeting/_engine/cloud_sync.py", line 158, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/runner/work/hengtongzhilv.github.io/hengtongzhilv.github.io/meeting/_engine/cloud_sync.py", line 98, in main
+    files = decrypt_vault(pw)
+            ^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/hengtongzhilv.github.io/hengtongzhilv.github.io/meeting/_engine/cloud_sync.py", line 84, in decrypt_vault
+    raw = AESGCM(key).decrypt(base64.b64decode(blob['nonce']),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cryptography.exceptions.InvalidTag
