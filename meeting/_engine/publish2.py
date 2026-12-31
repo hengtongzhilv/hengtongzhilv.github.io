@@ -105,7 +105,7 @@ def mask_name(n):
     return n or '（未填）'
 
 
-def build_one(name, meta, reg):
+def build_one(name, meta, reg, snap=None):
     path = os.path.join(PROJ, name + '.csv')
     if not os.path.exists(path):
         print('  ! 找不到 %s' % path)
@@ -113,7 +113,8 @@ def build_one(name, meta, reg):
     with open(path, 'r', encoding='utf-8-sig') as f:
         rows = [r for r in csv.DictReader(f) if any((v or '').strip() for v in r.values())]
     print('  %d 人，拉取航班快照…' % len(rows))
-    snap = P.snapshot()
+    if snap is None:                       # 同一次发布多个会议时共用一份快照，省 OpenSky 额度
+        snap = P.snapshot()
     print('  全球在飞 %d 架，匹配中…' % len(snap))
 
     os.makedirs(STATE_DIR, exist_ok=True)
@@ -196,6 +197,8 @@ def build_one(name, meta, reg):
 def publish_all():
     reg = load_keys()
     files = sorted(glob.glob(os.path.join(PROJ, '*.csv')))
+    print('拉取一次全球快照，供所有会议共用…')
+    snap = P.snapshot()
     out = []
     for f in files:
         name = os.path.splitext(os.path.basename(f))[0]
@@ -207,7 +210,7 @@ def publish_all():
             meta['salt'] = base64.b64encode(secrets.token_bytes(16)).decode()
         meta.setdefault('iter', ITER)
         print('■ %s' % name)
-        st = build_one(name, meta, reg)
+        st = build_one(name, meta, reg, snap)
         if not st:
             continue
         out.append({'h': name_hash(name), 'id': meta['id'], 'salt': meta['salt'],
