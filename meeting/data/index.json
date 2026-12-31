@@ -1,14 +1,12 @@
 {
- "updated": "2026-12-31 14:07",
+ "updated": "2026-12-31 14:19",
  "projects": [
   {
-   "id": "99fd9f8a",
-   "name": "示例_华北医学会年会",
-   "salt": "lKiPU+LgEbJDZXm29/YD2Q==",
+   "h": "752ff0db44b6cc2ff4dc32ea",
+   "id": "cdb535b3",
+   "salt": "TCySiQTNeCqwfIgl8Mr8gA==",
    "iter": 260000,
-   "tag": "12 人 · 2 在飞",
-   "updated": "12-31 14:07",
-   "alert": 2
+   "updated": "12-31 14:19"
   }
  ]
 }
