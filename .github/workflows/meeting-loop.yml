@@ -1,0 +1,52 @@
+name: meeting-loop
+
+# 自持循环：每 20 分钟起一个 job，job 内自己每 4 分钟刷新一次，跑满约 55 分钟。
+# 这样刷新不再依赖任何第三方定时器：Netlify 额度见底、GitHub cron 延迟，都不致命。
+# concurrency 队列长度只有 1，新的排队 run 会顶掉旧的，所以不会堆积。
+
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: meeting-loop
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install deps
+        run: pip install --quiet cryptography
+
+      - name: Loop refresh
+        env:
+          MEETING_VAULT_KEY: ${{ secrets.MEETING_VAULT_KEY }}
+        run: |
+          git config user.name "meeting-bot"
+          git config user.email "meeting-bot@users.noreply.github.com"
+          END=$(( $(date +%s) + 3300 ))
+          while [ "$(date +%s)" -lt "$END" ]; do
+            python meeting/_engine/cloud_sync.py || echo "本轮抓取失败，继续"
+            git add -A meeting
+            if ! git diff --staged --quiet; then
+              git commit -m "meeting: 自动刷新 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') CST" || true
+              git pull --rebase --autostash origin main || true
+              git push || echo "推送失败，下一轮再试"
+            fi
+            sleep 240
+          done
+          echo "本轮循环结束"
