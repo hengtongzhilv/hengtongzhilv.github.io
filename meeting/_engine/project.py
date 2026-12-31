@@ -242,6 +242,7 @@ def fmt_hm(minutes):
 TRAIN_CACHE = os.path.join(BASE, 'data', 'trains.json')
 _tcache = None
 _tcache_n = 0
+_t_fail = 0          # 连续失败次数，到了就不再试（云端网络若不通 12306，避免拖慢整轮）
 
 h12306 = {
     'User-Agent': ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -280,10 +281,13 @@ def train_timetable(code, date_str):
     c = _tload()
     if key in c:
         return c[key]
+    global _t_fail
+    if _t_fail >= 2:
+        return None
     try:
         u1 = ('https://search.12306.cn/search/v1/train/search?keyword=%s&date=%s'
               % (urllib.parse.quote(code), date_str))
-        j1 = json.loads(get(u1, headers=h12306))
+        j1 = json.loads(get(u1, timeout=8, headers=h12306))
         # 12306 搜索是模糊匹配（查 G1 会连 G10/G11 一起返回），必须挑车次号完全相等的那条
         cand = [x for x in (j1.get('data') or [])
                 if (x.get('station_train_code') or '').upper() == code.upper()]
@@ -293,15 +297,17 @@ def train_timetable(code, date_str):
         u2 = ('https://kyfw.12306.cn/otn/czxx/queryByTrainNo?train_no=%s'
               '&from_station_telecode=&to_station_telecode=&depart_date=%s-%s-%s'
               % (no, date_str[:4], date_str[4:6], date_str[6:]))
-        j2 = json.loads(get(u2, headers=h12306))
+        j2 = json.loads(get(u2, timeout=8, headers=h12306))
         rows = [[x.get('station_name') or '', x.get('arrive_time') or '', x.get('start_time') or '']
                 for x in j2['data']['data']]
         if not rows:
             return None
         c[key] = rows
+        _t_fail = 0
         _tsave()
         return rows
     except Exception:
+        _t_fail += 1
         return None
 
 
@@ -337,7 +343,7 @@ def enrich_train(row):
     code = (row.get('航班号') or '').strip().upper()
     need = (not (row.get('出发地') or '').strip() or not (row.get('目的地') or '').strip()
             or not (row.get('计划起飞') or '').strip() or not (row.get('计划到达') or '').strip())
-    if not need or _tcache_n >= 8:
+    if not need or _tcache_n >= 4 or _t_fail >= 2:
         return
     dep_t = parse_time(row.get('计划起飞'))
     base = dep_t or datetime.now()
