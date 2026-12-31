@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -28,6 +29,44 @@ def log(m):
     print(m, flush=True)
 
 
+MIN_INTERVAL = int(os.environ.get('MEETING_MIN_INTERVAL', '1080'))   # 秒，默认 18 分钟
+USAGE = None
+
+
+def usage_load():
+    """读/累计 OpenSky 用量。匿名额度约 400 credits/天，一次全量快照约 4 credits。"""
+    global USAGE
+    p = os.path.join(STATE, 'usage.json')
+    try:
+        USAGE = json.load(open(p, encoding='utf-8'))
+    except Exception:  # noqa: BLE001
+        USAGE = {}
+    today = time.strftime('%Y-%m-%d', time.gmtime())
+    if USAGE.get('day') != today:
+        USAGE = {'day': today, 'count': 0, 'last_ts': 0}
+    return USAGE
+
+
+def usage_save():
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, 'usage.json'), 'w', encoding='utf-8') as f:
+        json.dump(USAGE, f, ensure_ascii=False)
+
+
+def should_fetch(u):
+    now = time.time()
+    gap = now - float(u.get('last_ts') or 0)
+    if gap < MIN_INTERVAL:
+        log('距上次抓取 %d 秒，未满 %d 秒，本轮跳过（省 OpenSky 额度）'
+            % (gap, MIN_INTERVAL))
+        return False
+    # 天花板：匿名额度 400/天，按 4 credits 一次留足余量，最多 85 次/天
+    if int(u.get('count') or 0) >= 85:
+        log('今日已抓 %d 次，接近 OpenSky 免费额度上限，本轮跳过' % u['count'])
+        return False
+    return True
+
+
 def decrypt_vault(pw):
     blob = json.load(open(VAULT, 'r', encoding='utf-8'))
     kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32,
@@ -43,6 +82,10 @@ def main():
     if not pw:
         log('没有 MEETING_VAULT_KEY，退出')
         return 1
+    os.makedirs(STATE, exist_ok=True)
+    u = usage_load()
+    if not should_fetch(u):
+        return 0
     files = decrypt_vault(pw)
     log('已解开名单：%s' % ', '.join(files))
 
@@ -62,6 +105,16 @@ def main():
     os.environ['PROJ_STATE_DIR'] = STATE
     sys.path.insert(0, work)
     os.chdir(work)
+
+    import project as Pj
+    snap = Pj.snapshot()                 # 全场只拉这一次，所有会议共用
+    if not snap:
+        log('航班快照为空（被限流或没网），本轮跳过，保留上次数据')
+        return 0
+    log('全球在飞 %d 架' % len(snap))
+    u['last_ts'] = time.time()
+    u['count'] = int(u.get('count') or 0) + 1
+    usage_save()
 
     import publish2 as P
     P.publish_all()
