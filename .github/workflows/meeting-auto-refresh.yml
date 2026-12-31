@@ -1,6 +1,6 @@
 name: meeting-auto-refresh
 
-# 每 10 分钟抓一次航班并更新会议看板数据。
+# 每 10 分钟醒一次；脚本内部节流，实际约 20 分钟抓一次航班（保护 OpenSky 免费额度）。
 # 只动 meeting/ 目录，不碰仓库根目录（那边有别的东西在产出）。
 
 on:
@@ -40,7 +40,7 @@ jobs:
         run: |
           git config user.name "meeting-bot"
           git config user.email "meeting-bot@users.noreply.github.com"
-          git add meeting/data meeting/_state
+          git add -A meeting
           if git diff --staged --quiet; then
             echo "没有变化，跳过提交"
             exit 0
