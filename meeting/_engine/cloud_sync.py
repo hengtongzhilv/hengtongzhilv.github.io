@@ -96,10 +96,25 @@ def main():
     if not should_fetch(u):
         return 0
     files = decrypt_vault(pw)
-    log('已解开名单：%s' % ', '.join(files))
+    log('已解开名单：%s' % ', '.join([k for k in files if not k.startswith('_')]))
+
+    # 密文里可能带 API 凭证（OpenSky OAuth2）。环境里已有就不覆盖。
+    if '_env.json' in files:
+        try:
+            env = json.loads(files['_env.json'])
+        except Exception:  # noqa: BLE001
+            env = {}
+        got = []
+        for k, v in env.items():
+            if v and not os.environ.get(k):
+                os.environ[k] = v
+                got.append(k)
+        log('已载入 API 凭证：%s' % (', '.join(got) if got else '环境里已有，不覆盖'))
 
     work = tempfile.mkdtemp(prefix='meeting-')
     for name, content in files.items():
+        if name.startswith('_'):
+            continue
         dest = os.path.join(work, name)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, 'w', encoding='utf-8') as f:
