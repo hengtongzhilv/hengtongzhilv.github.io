@@ -2,8 +2,10 @@ name: meeting-auto-refresh
 
 # 点火：meeting/_state/ping.json 被改写 → push 事件启动本 workflow。
 # job 自己每 4 分钟刷新一轮，连续跑约 4.5 小时后自然结束，之后的任意一次 ping 再点火接力。
-# 2026-12-31 修复：此前每轮 git rebase 冲突无人处理，会把循环永久卡死（表现为 ping 一直在、数据不动）。
-#   现在每轮先 reset 到远端，再生成；cloud_sync 用 timeout 兜住挂死；推送失败重试 3 次。
+# 2026-12-31 修复（v4）：
+#   1) 每轮先 reset 到远端，彻底避免 rebase 冲突把循环永久卡死；
+#   2) cloud_sync 用 timeout 150 兜住挂死；推送失败重试 3 次；
+#   3) cloud_sync 输出落到 meeting/_state/ci.log 并随提交推上去，失败原因可以直接在仓库里看。
 
 on:
   push:
@@ -14,7 +16,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: meeting-refresh-v3
+  group: meeting-refresh-v4
   cancel-in-progress: false
 
 permissions:
@@ -52,10 +54,12 @@ jobs:
             echo "==== 第 $n 轮 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') ===="
             git fetch origin main --quiet || true
             git reset --hard origin/main || true
-            if timeout 150 python meeting/_engine/cloud_sync.py; then
-              echo "抓取完成"
+            LOG=meeting/_state/ci.log
+            if timeout 150 python meeting/_engine/cloud_sync.py > "$LOG" 2>&1; then
+              echo "抓取完成 $(wc -c < "$LOG") 字节日志"
             else
-              echo "本轮抓取失败（超时或异常），继续"
+              echo "本轮抓取失败，日志见 meeting/_state/ci.log"
+              tail -n 30 "$LOG" || true
             fi
             git add -A meeting
             if git diff --staged --quiet; then
