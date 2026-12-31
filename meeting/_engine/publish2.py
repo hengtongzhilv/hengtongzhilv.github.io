@@ -20,6 +20,7 @@ import csv
 import glob
 import json
 import os
+import re
 import secrets
 import sys
 from datetime import datetime
@@ -123,27 +124,40 @@ def build_one(name, meta, reg):
     for r in rows:
         if P.is_train(r.get('航班号')):
             P.enrich_train(r)     # 火车只填车次时，自动补站名与图定时刻
-        code, txt, lvl, detail = P.status_of(r, snap, st)
+        pos = {}
+        code, txt, lvl, detail = P.status_of(r, snap, st, pos)
         dep_city = (r.get('出发地') or '').strip()
-        ckey = dep_city if dep_city in P.CITIES else dep_city[:2]
-        w, wlvl = (None, 0)
-        if ckey in P.CITIES:
-            w, wlvl = P.wx(P.CITIES[ckey][0], P.CITIES[ckey][1])
+        arr_city = (r.get('目的地') or '').strip()
+        ckey = P.city_key(dep_city)
+        wxi = P.wx_full(P.CITIES[ckey][0], P.CITIES[ckey][1]) if ckey in P.CITIES else None
+        wlvl = wxi['lvl'] if wxi else 0
         HOT = ('flying', 'wait', 'late_dep', 'loop', 'train')
         wlvl_eff = wlvl if code in HOT else 0
         if wlvl_eff >= 2:
             note = '关注发车延误' if P.is_train(r.get('航班号') or '') else '关注起飞延误'
-            detail.append('%s%s，%s' % (ckey, w, note))
+            detail.append('%s%s，%s' % (ckey, wxi['txt'] if wxi else '', note))
+        vip = (r.get('VIP') or '').strip().upper()
+        dep_t = (r.get('计划起飞') or '').strip()
+        day = ''
+        m = re.search(r'(\d{4}[-/])?(\d{1,2})[-/](\d{1,2})', dep_t)
+        if m:
+            day = ('%s%s-%s' % (m.group(1) or '', m.group(2).zfill(2), m.group(3).zfill(2))).replace('/', '-')
         items.append({'name': mask_name(r.get('姓名')), 'flight': (r.get('航班号') or '').strip(),
-                      'dep': dep_city or '—', 'arr': (r.get('目的地') or '').strip() or '—',
-                      'dep_t': (r.get('计划起飞') or '').strip(),
+                      'dep': dep_city or '—', 'arr': arr_city or '—',
+                      'dep_t': dep_t,
                       'arr_t': (r.get('计划到达') or '').strip(),
                       'note': (r.get('备注') or '').strip(),
                       'code': code, 'txt': txt, 'lvl': max(lvl, wlvl_eff),
-                      'detail': ' · '.join([d for d in detail if d])})
+                      'detail': ' · '.join([d for d in detail if d]),
+                      'vip': 1 if vip not in ('', '0', '否', 'N', 'NO') else 0,
+                      'day': day,
+                      'train': 1 if P.is_train(r.get('航班号') or '') else 0,
+                      'pos': pos,
+                      'wx': ({'city': ckey, 'txt': wxi['txt'], 't': wxi['t']} if wxi else None)})
     json.dump(st, open(spath, 'w', encoding='utf-8'), ensure_ascii=False)
 
-    items.sort(key=lambda x: (-x['lvl'], x['dep_t'] or '9'))
+    # 重点嘉宾置顶 → 异常次之 → 其余按起飞时间
+    items.sort(key=lambda x: (-x['vip'], -x['lvl'], x['dep_t'] or '9'))
     payload = {'name': name, 'generated': datetime.now().strftime('%m-%d %H:%M'), 'items': items}
     raw = json.dumps(payload, ensure_ascii=False).encode('utf-8')
 
@@ -155,9 +169,33 @@ def build_one(name, meta, reg):
     with open(os.path.join(DATA, meta['id'] + '.json'), 'w', encoding='utf-8') as f:
         json.dump({'ct': base64.b64encode(nonce + ct).decode()}, f)
 
-    flying = sum(1 for i in items if i['code'] in ('flying', 'train'))
-    alert = sum(1 for i in items if i['lvl'] >= 2)
-    print('  ✓ %s：%d 人，在路上 %d，需关注 %d' % (name, len(items), flying, alert))
+    stats = {
+        'total': len(items),
+        'confirmed': sum(1 for i in items if i['flight'] and i['dep'] != '—' and i['arr'] != '—'
+                         and (i['dep_t'] or i['arr_t'])),
+        'flying': sum(1 for i in items if i['code'] in ('flying', 'loop')),
+        'landed': sum(1 for i in items if i['code'] == 'landed'),
+        'waiting': sum(1 for i in items if i['code'] == 'wait'),
+        'late': sum(1 for i in items if i['lvl'] >= 2 and i['code'] in ('late_dep', 'loop', 'flying', 'train')),
+        'train': sum(1 for i in items if i['train']),
+        'vip': sum(1 for i in items if i['vip']),
+    }
+    payload = {'name': name, 'generated': datetime.now().strftime('%m-%d %H:%M'),
+               'stats': stats, 'items': items}
+    raw = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+
+    salt = base64.b64decode(meta['salt'])
+    key = derive(meta['key'], salt, meta['iter'])
+    nonce = secrets.token_bytes(12)
+    ct = AESGCM(key).encrypt(nonce, raw, meta['id'].encode())
+    os.makedirs(DATA, exist_ok=True)
+    with open(os.path.join(DATA, meta['id'] + '.json'), 'w', encoding='utf-8') as f:
+        json.dump({'ct': base64.b64encode(nonce + ct).decode()}, f)
+
+    flying = stats['flying']
+    alert = stats['late']
+    print('  ✓ %s：%d 人（重点 %d），在飞 %d，已落地 %d，待起飞 %d，异常 %d'
+          % (name, len(items), stats['vip'], flying, stats['landed'], stats['waiting'], alert))
     return {'n': len(items), 'flying': flying, 'alert': alert}
 
 
