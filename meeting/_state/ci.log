@@ -1,20 +1,11 @@
-清单里 3 场会议，共 55 条行程
-  ! 圆 39.9/116.4 失败 HTTP 429
-  ! 圆 31.2/121.5 失败 HTTP 429
-  ! 圆 23.1/113.3 失败 HTTP 429
-  ! 圆 30.6/104.0 失败 HTTP 429
-  ! 圆 34.3/108.9 失败 HTTP 429
-  ! 圆 30.6/114.3 失败 HTTP 429
-  ! 圆 36.1/120.4 失败 HTTP 429
-  ! 圆 24.5/118.1 失败 HTTP 429
-  ! 圆 26.6/106.7 失败 HTTP 429
-  ! 圆 28.2/112.9 失败 HTTP 429
-  ! 圆 41.8/123.4 失败 HTTP 429
-  ! 圆 22.6/108.4 失败 HTTP 429
-  adsb.lol：12 个圆，去重后 0 架（失败 12 个）
-  ! adsb.lol 全失败，退回 OpenSky 匿名
-  OpenSky 剩余额度：376
-  ✓ 1d05934e：33 行，在飞 0，已落地 0，待起飞 10，需关注 0
-  ✓ 8f15d1a0：10 行，在飞 1，已落地 8，待起飞 1，需关注 1
-  ✓ cdb535b3：12 行，在飞 0，已落地 11，待起飞 0，需关注 0
-完成：2027-01-01 01:47
+Traceback (most recent call last):
+  File "/home/runner/work/hengtongzhilv.github.io/hengtongzhilv.github.io/meeting/_engine/cloud_sync.py", line 158, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/runner/work/hengtongzhilv.github.io/hengtongzhilv.github.io/meeting/_engine/cloud_sync.py", line 98, in main
+    files = decrypt_vault(pw)
+            ^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/hengtongzhilv.github.io/hengtongzhilv.github.io/meeting/_engine/cloud_sync.py", line 84, in decrypt_vault
+    raw = AESGCM(key).decrypt(base64.b64decode(blob['nonce']),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cryptography.exceptions.InvalidTag
