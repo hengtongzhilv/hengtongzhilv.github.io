@@ -239,7 +239,8 @@ def fmt_hm(minutes):
     return '%d 分钟' % m
 
 
-TRAIN_CACHE = os.path.join(BASE, 'data', 'trains.json')
+TRAIN_CACHE = os.path.join(os.environ.get('PROJ_STATE_DIR') or os.path.join(BASE, 'data'),
+                           'trains.json')
 _tcache = None
 _tcache_n = 0
 _t_fail = 0          # 连续失败次数，到了就不再试（云端网络若不通 12306，避免拖慢整轮）
@@ -343,7 +344,7 @@ def enrich_train(row):
     code = (row.get('航班号') or '').strip().upper()
     need = (not (row.get('出发地') or '').strip() or not (row.get('目的地') or '').strip()
             or not (row.get('计划起飞') or '').strip() or not (row.get('计划到达') or '').strip())
-    if not need or _tcache_n >= 4 or _t_fail >= 2:
+    if not need or _tcache_n >= 12 or _t_fail >= 2:
         return
     dep_t = parse_time(row.get('计划起飞'))
     base = dep_t or datetime.now()
