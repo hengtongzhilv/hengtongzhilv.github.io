@@ -1,12 +1,15 @@
 name: meeting-auto-refresh
 
-# 每 10 分钟醒一次；脚本内部节流，实际约 20 分钟抓一次航班（保护 OpenSky 免费额度）。
-# 若配了 OPENSKY_CLIENT_ID / OPENSKY_CLIENT_SECRET，额度升到账号档，可把节流调到 5 分钟。
+# 每 5 分钟一次：由 Netlify 定时函数改动 meeting/_state/ping.json 触发（push），
+# GitHub 自带的 cron 只作为备用。脚本内部还有 4 分钟节流，额度 4000/天够用。
 # 只动 meeting/ 目录，不碰仓库根目录（那边有别的东西在产出）。
 
 on:
   schedule:
     - cron: '*/10 * * * *'
+  push:
+    paths:
+      - 'meeting/_state/ping.json'
   workflow_dispatch:
 
 concurrency:
@@ -48,6 +51,6 @@ jobs:
             echo "没有变化，跳过提交"
             exit 0
           fi
-          git commit -m "meeting: 自动刷新 $(date -u '+%m-%d %H:%M') UTC"
+          git commit -m "meeting: 自动刷新 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') CST"
           git pull --rebase --autostash origin ${GITHUB_REF_NAME}
           git push
