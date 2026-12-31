@@ -1,9 +1,9 @@
 name: meeting-auto-refresh
 
 # 点火：meeting/_state/ping.json 被改写 → push 事件启动本 workflow。
-# 启动后不再依赖任何第三方定时器：job 自己每 4 分钟刷新一轮，连续跑约 5.5 小时后自然结束，
-# 之后的任意一次 ping 再点火接力。单段拉长到 5.5 小时，是为了让"一天只需要四五次点火成功"
-# 就能全天不断档——漏点火不再是致命问题。GitHub 自带 cron 实测经常整段跳过，只当兜底。
+# job 自己每 4 分钟刷新一轮，连续跑约 4.5 小时后自然结束，之后的任意一次 ping 再点火接力。
+# 2026-12-31 修复：此前每轮 git rebase 冲突无人处理，会把循环永久卡死（表现为 ping 一直在、数据不动）。
+#   现在每轮先 reset 到远端，再生成；cloud_sync 用 timeout 兜住挂死；推送失败重试 3 次。
 
 on:
   push:
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: meeting-refresh
+  group: meeting-refresh-v3
   cancel-in-progress: false
 
 permissions:
@@ -23,7 +23,7 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,21 +42,35 @@ jobs:
           OPENSKY_CLIENT_ID: ${{ secrets.OPENSKY_CLIENT_ID }}
           OPENSKY_CLIENT_SECRET: ${{ secrets.OPENSKY_CLIENT_SECRET }}
         run: |
+          set -u
           git config user.name "meeting-bot"
           git config user.email "meeting-bot@users.noreply.github.com"
-          END=$(( $(date +%s) + 19800 ))
+          END=$(( $(date +%s) + 16200 ))
           n=0
           while [ "$(date +%s)" -lt "$END" ]; do
             n=$((n+1))
             echo "==== 第 $n 轮 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') ===="
-            python meeting/_engine/cloud_sync.py || echo "本轮抓取失败，继续"
+            git fetch origin main --quiet || true
+            git reset --hard origin/main || true
+            if timeout 150 python meeting/_engine/cloud_sync.py; then
+              echo "抓取完成"
+            else
+              echo "本轮抓取失败（超时或异常），继续"
+            fi
             git add -A meeting
             if git diff --staged --quiet; then
               echo "无变化"
             else
               git commit -m "meeting: 自动刷新 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') CST" || true
-              git pull --rebase --autostash origin main || (git rebase --abort || true)
-              git push origin HEAD:main || echo "推送失败，下一轮再试"
+              ok=0
+              for i in 1 2 3; do
+                if git push origin HEAD:main; then ok=1; break; fi
+                echo "推送失败，第 $i 次重试"
+                git fetch origin main --quiet || true
+                git rebase origin/main || git rebase --abort || true
+                sleep 5
+              done
+              echo "推送结果 ok=$ok"
             fi
             sleep 240
           done
