@@ -19,6 +19,7 @@ import csv
 import glob
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -44,8 +45,9 @@ TARGET = None
 UA = {'User-Agent': 'Mozilla/5.0'}
 
 
-def get(url, timeout=25):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+def get(url, timeout=25, headers=None):
+    h = headers or UA
+    with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
         return r.read().decode('utf-8', 'ignore')
 
 
@@ -75,7 +77,15 @@ def parse_time(s, default_year=None):
         try:
             d = datetime.strptime(s, f)
             if d.year == 1900:
-                d = d.replace(year=default_year or datetime.now().year)
+                y = default_year or datetime.now().year
+                d = d.replace(year=y)
+                # 只写了"月-日"的行程：已经过去 12 小时以上的，顺延到下一年（跨年行程常见）
+                if not default_year and d < datetime.now() - timedelta(hours=12):
+                    y += 1
+                    try:
+                        d = d.replace(year=y)
+                    except ValueError:          # 2-29
+                        d = d.replace(year=y, day=28)
             return d
         except ValueError:
             continue
@@ -208,9 +218,214 @@ def wx(lat, lon):
         return None, 0
 
 
+# ---------- 火车（高铁/动车/普速）----------
+# 车次特征：单字母 + 数字（G/D/C/Z/T/K/Y/S/L），或纯数字（普客/临客）。
+# 航班是"两位字母 + 数字"（CA/MU/3U/9C），不会与之混淆。
+TRAIN_RE = re.compile(r'^(?:[GDCZTKYSL]\d{1,4}|\d{1,4})$')
+
+
+def is_train(code):
+    return bool(TRAIN_RE.match((code or '').strip().upper().replace(' ', '')))
+
+
+def fmt_hm(minutes):
+    """把分钟数写成 X 小时 Y 分 / Y 分钟"""
+    minutes = max(0, int(minutes))
+    h, m = divmod(minutes, 60)
+    if h and m:
+        return '%d 小时 %d 分' % (h, m)
+    if h:
+        return '%d 小时' % h
+    return '%d 分钟' % m
+
+
+TRAIN_CACHE = os.path.join(BASE, 'data', 'trains.json')
+_tcache = None
+_tcache_n = 0
+
+h12306 = {
+    'User-Agent': ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+                   '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'),
+    'Accept': '*/*',
+    'Accept-Language': 'zh-CN,zh;q=0.9',
+    'Referer': 'https://kyfw.12306.cn/otn/leftTicket/init',
+}
+
+
+def _tload():
+    global _tcache
+    if _tcache is None:
+        try:
+            _tcache = json.load(open(TRAIN_CACHE, encoding='utf-8'))
+        except Exception:
+            _tcache = {}
+    return _tcache
+
+
+def _tsave():
+    try:
+        os.makedirs(os.path.dirname(TRAIN_CACHE), exist_ok=True)
+        json.dump(_tcache, open(TRAIN_CACHE, 'w', encoding='utf-8'), ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def train_timetable(code, date_str):
+    """查某车次某日（YYYYMMDD）的完整停站时刻表。
+
+    返回 [[站名, 到达时刻, 发车时刻], ...]；查不到返回 None（静默降级，不阻塞看板）。
+    12306 只公开"运行图"，没有实时位置/晚点接口，所以这里拿到的都是计划时刻。
+    """
+    key = '%s@%s' % (code.upper(), date_str)
+    c = _tload()
+    if key in c:
+        return c[key]
+    try:
+        u1 = ('https://search.12306.cn/search/v1/train/search?keyword=%s&date=%s'
+              % (urllib.parse.quote(code), date_str))
+        j1 = json.loads(get(u1, headers=h12306))
+        # 12306 搜索是模糊匹配（查 G1 会连 G10/G11 一起返回），必须挑车次号完全相等的那条
+        cand = [x for x in (j1.get('data') or [])
+                if (x.get('station_train_code') or '').upper() == code.upper()]
+        if not cand:
+            return None
+        no = cand[0]['train_no']
+        u2 = ('https://kyfw.12306.cn/otn/czxx/queryByTrainNo?train_no=%s'
+              '&from_station_telecode=&to_station_telecode=&depart_date=%s-%s-%s'
+              % (no, date_str[:4], date_str[4:6], date_str[6:]))
+        j2 = json.loads(get(u2, headers=h12306))
+        rows = [[x.get('station_name') or '', x.get('arrive_time') or '', x.get('start_time') or '']
+                for x in j2['data']['data']]
+        if not rows:
+            return None
+        c[key] = rows
+        _tsave()
+        return rows
+    except Exception:
+        return None
+
+
+def _hhmm(s):
+    s = (s or '').strip()
+    if len(s) == 5 and s[2] == ':' and s[:2].isdigit():
+        return s
+    return None
+
+
+def _station_idx(rows, name):
+    """按站名匹配停站序号：支持『上海虹桥』『上海』『上海虹桥站』等写法"""
+    n = (name or '').strip().replace('站', '')
+    if not n:
+        return None
+    for i, r in enumerate(rows):
+        st = r[0].replace('站', '')
+        if st == n:
+            return i
+    for i, r in enumerate(rows):
+        st = r[0].replace('站', '')
+        if st[:2] == n[:2]:
+            return i
+    return None
+
+
+def enrich_train(row):
+    """只填了车次+日期时，从 12306 补齐出发站/到达站与计划时刻（就地修改 row）。
+
+    只在缺字段时才查，且每轮最多查 8 条，避免拖慢刷新。
+    """
+    global _tcache_n
+    code = (row.get('航班号') or '').strip().upper()
+    need = (not (row.get('出发地') or '').strip() or not (row.get('目的地') or '').strip()
+            or not (row.get('计划起飞') or '').strip() or not (row.get('计划到达') or '').strip())
+    if not need or _tcache_n >= 8:
+        return
+    dep_t = parse_time(row.get('计划起飞'))
+    base = dep_t or datetime.now()
+    date_str = base.strftime('%Y%m%d')
+    _tcache_n += 1
+    rows = train_timetable(code, date_str)
+    if not rows:
+        return
+    first, last = rows[0], rows[-1]
+    if not (row.get('出发地') or '').strip():
+        row['出发地'] = first[0]
+    if not (row.get('目的地') or '').strip():
+        row['目的地'] = last[0]
+    i_dep = _station_idx(rows, row.get('出发地'))
+    i_arr = _station_idx(rows, row.get('目的地'))
+    if i_dep is None:
+        i_dep = 0
+    if i_arr is None:
+        i_arr = len(rows) - 1
+    if i_arr < i_dep:
+        i_dep, i_arr = i_arr, i_dep
+
+    def stamp(idx, which):
+        r = rows[idx]
+        hh = _hhmm(r[2] if which == 'dep' else r[1]) or _hhmm(r[1] if which == 'dep' else r[2])
+        return hh
+
+    dep_hh = stamp(i_dep, 'dep')
+    arr_hh = stamp(i_arr, 'arr')
+    if dep_hh and not (row.get('计划起飞') or '').strip():
+        row['计划起飞'] = '%s %s' % (base.strftime('%Y-%m-%d'), dep_hh)
+    if arr_hh and not (row.get('计划到达') or '').strip():
+        # 跨零点到达（如 23:30 发车、次日 07:10 到）日期顺延一天
+        day = base + timedelta(days=1) if (dep_hh and arr_hh < dep_hh) else base
+        row['计划到达'] = '%s %s' % (day.strftime('%Y-%m-%d'), arr_hh)
+
+
+def train_status_of(row, now):
+    """火车状态：按计划时刻推算。
+
+    说明：中国铁路没有公开的实时位置/晚点接口，所以这里绝不编造"实时位置"，
+    只按客户填写的计划发车/到达时刻做进度推算；超出计划到达时间仍未确认的，
+    标成"待确认"提醒人工核实，而不是假装已到站。
+    """
+    dep_t = parse_time(row.get('计划起飞'))
+    arr_t = parse_time(row.get('计划到达'), dep_t.year if dep_t else None)
+    if not dep_t and not arr_t:
+        return 'na', '未填时刻', 1, [
+            '请填计划发车与到达时间；只填车次时系统会尝试自动补全，'
+            '若补不到请核对车次号与日期']
+
+    detail = []
+    if dep_t:
+        detail.append('计划 %s 发车' % dep_t.strftime('%m-%d %H:%M'))
+    if arr_t:
+        same_day = bool(dep_t) and arr_t.date() == dep_t.date()
+        when = arr_t.strftime('%H:%M') if same_day else arr_t.strftime('%m-%d %H:%M')
+        detail.append('预计 %s 到达%s' % (when, '' if same_day or not dep_t else '（次日）'))
+    if dep_t and arr_t and arr_t > dep_t:
+        detail.append('全程约 %s' % fmt_hm((arr_t - dep_t).total_seconds() // 60))
+
+    if dep_t and now < dep_t - timedelta(minutes=30):
+        return 'wait', '待发车', 0, detail
+    if dep_t and now < dep_t:
+        return 'wait', '即将发车（%s）' % fmt_hm((dep_t - now).total_seconds() // 60), 1, detail
+    if arr_t and now >= arr_t:
+        over = (now - arr_t).total_seconds() // 60
+        if over <= 25:
+            return 'landed', '已到站', 0, detail + ['按计划时刻显示，铁路无公开实时位置']
+        return 'late_dep', '待确认到站', 1, detail + [
+            '已过计划到达时间 %s，请与本人或领队确认是否已到站' % fmt_hm(over)]
+    if dep_t:
+        run = (now - dep_t).total_seconds() // 60
+        if run > 36 * 60:
+            return 'late_dep', '时刻异常', 1, detail + [
+                '按填写的时刻算已发出 %s，明显不合理，请核对日期或车次' % fmt_hm(run)]
+        txt = '在途 %s' % fmt_hm(run)
+        if arr_t:
+            txt += '，距预计到达 %s' % fmt_hm((arr_t - now).total_seconds() // 60)
+        return 'train', txt, 0, detail + ['铁路不公开实时位置，以上按计划时刻推算']
+    return 'wait', '待发车', 0, detail
+
+
 def status_of(row, snap, state):
     """返回 (代码, 显示文本, 级别 0正常/1关注/2重要, 明细)"""
     flight = (row.get('航班号') or '').strip()
+    if is_train(flight):
+        return train_status_of(row, datetime.now())
     dep_t = parse_time(row.get('计划起飞'))
     arr_t = parse_time(row.get('计划到达'), dep_t.year if dep_t else None)
     now = datetime.now()
@@ -340,8 +555,17 @@ def build(csv_path):
         print('  ! %s 是空的' % name)
         return
     print('  读取 %d 人，拉取航班快照…' % len(rows))
-    snap = snapshot()
-    print('  全球在飞 %d 架，匹配中…' % len(snap))
+    for r in rows:
+        if is_train(r.get('航班号')):
+            enrich_train(r)
+    # 全是火车就不必拉航班快照，省 OpenSky 额度
+    need_snap = any(not is_train((r.get('航班号') or '').strip()) for r in rows)
+    if need_snap:
+        snap = snapshot()
+        print('  全球在飞 %d 架，匹配中…' % len(snap))
+    else:
+        snap = []
+        print('  本项目无航班，跳过航班快照')
 
     st = {}
     if os.path.exists(STATE):
@@ -356,13 +580,16 @@ def build(csv_path):
         code, txt, lvl, detail = status_of(r, snap, proj_state)
         dep_city = (r.get('出发地') or '').strip()
         w, wlvl = (None, 0)
-        if dep_city in CITIES:
-            w, wlvl = wx(CITIES[dep_city][0], CITIES[dep_city][1])
-        if wlvl >= 2 and code in ('flying', 'wait', 'late_dep', 'loop'):
-            detail.append('%s%s，关注起飞延误' % (dep_city, w))
-        wlvl_eff = wlvl if code in ('flying', 'wait', 'late_dep', 'loop') else 0
+        ckey = dep_city if dep_city in CITIES else dep_city[:2]
+        if ckey in CITIES:
+            w, wlvl = wx(CITIES[ckey][0], CITIES[ckey][1])
+        HOT = ('flying', 'wait', 'late_dep', 'loop', 'train')
+        if wlvl >= 2 and code in HOT:
+            note = '关注发车延误' if is_train(r.get('航班号') or '') else '关注起飞延误'
+            detail.append('%s%s，%s' % (ckey, w, note))
+        wlvl_eff = wlvl if code in HOT else 0
         items.append({'name': (r.get('姓名') or '').strip(), 'flight': (r.get('航班号') or '').strip(),
-                      'dep': dep_city, 'arr': (r.get('目的地') or '').strip(),
+                      'dep': dep_city or '—', 'arr': (r.get('目的地') or '').strip() or '—',
                       'dep_t': (r.get('计划起飞') or '').strip(),
                       'arr_t': (r.get('计划到达') or '').strip(),
                       'note': (r.get('备注') or '').strip(),
@@ -376,12 +603,13 @@ def build(csv_path):
 
 def write_html(name, items):
     n = len(items)
-    flying = sum(1 for i in items if i['code'] == 'flying')
+    flying = sum(1 for i in items if i['code'] in ('flying', 'loop', 'train'))
     landed = sum(1 for i in items if i['code'] == 'landed')
     alert = sum(1 for i in items if i['lvl'] >= 2)
     badge = {'flying': ('在飞', '#0369a1', '#e0f2fe'), 'loop': ('盘旋', '#b91c1c', '#fee2e2'),
+             'train': ('在途', '#6d28d9', '#ede9fe'),
              'landed': ('已落地', '#15803d', '#dcfce7'), 'late_dep': ('延误', '#b91c1c', '#fee2e2'),
-             'wait': ('待起飞', '#475569', '#f1f5f9'), 'unknown': ('未知', '#92400e', '#fef3c7'),
+             'wait': ('待出发', '#475569', '#f1f5f9'), 'unknown': ('未知', '#92400e', '#fef3c7'),
              'na': ('未填', '#92400e', '#fef3c7')}
     cards = ''
     for i in items:
@@ -423,9 +651,9 @@ box-shadow:0 1px 2px rgba(16,24,40,.05);overflow:hidden}
 .ft{text-align:center;color:#a8b0be;font-size:11px;padding:6px 0 24px}
 </style></head><body>
 <div class="hd"><h1>%(name)s · 行程看板</h1>
-<div class="sub">实时航班追踪 · 每 5 分钟自动刷新 · 数据 OpenSky</div></div>
+<div class="sub">航班 + 列车行程追踪 · 每 5 分钟自动刷新 · 航班数据 OpenSky / adsb.lol</div></div>
 <div class="kpi"><div><b>%(n)d</b><span>总人数</span></div>
-<div><b>%(flying)d</b><span>在飞</span></div><div><b>%(landed)d</b><span>已落地</span></div>
+<div><b>%(flying)d</b><span>在路上</span></div><div><b>%(landed)d</b><span>已抵达</span></div>
 <div class="r"><b>%(alert)d</b><span>需关注</span></div></div>
 <div class="list">%(cards)s</div>
 <div class="ft">生成于 %(ts)s · 有疑问请直接联系您的差旅顾问</div>
@@ -434,7 +662,7 @@ box-shadow:0 1px 2px rgba(16,24,40,.05);overflow:hidden}
     out = os.path.join(PROJ, name + '.html')
     with open(out, 'w', encoding='utf-8') as f:
         f.write(html)
-    print('  已生成：%s（%d 人，在飞 %d，需关注 %d）' % (out, n, flying, alert))
+    print('  已生成：%s（%d 人，在路上 %d，需关注 %d）' % (out, n, flying, alert))
 
 
 def main():
