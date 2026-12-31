@@ -83,6 +83,7 @@ def parse_time(s, default_year=None):
 
 
 _SNAP = None
+_FALLBACK = {'n': 0, 'cap': 40}  # 单轮 adsb.lol 兜底查询次数上限
 
 # OpenSky 从 2026-03 起只支持 OAuth2 client credentials（不再支持账号密码）。
 # 不配 client_id/secret 就走匿名（额度小、按 IP 分桶）；配了就自动带上 Bearer。
@@ -140,6 +141,48 @@ def snapshot():
     return _SNAP
 
 
+def adsblol_callsign(icao):
+    """单航班兜底：adsb.lol 社区免费接口（无需 token）。
+
+    OpenSky 全量拉取失败、或全量里没匹配到某航班时用。- 每轮有次数上限，
+    只对"已到计划起飞时间"的航班查，避免把免费接口打爆。
+    """
+    global _FALLBACK
+    if _FALLBACK['n'] >= _FALLBACK['cap']:
+        return None
+    _FALLBACK['n'] += 1
+    try:
+        j = json.loads(get('https://api.adsb.lol/v2/callsign/%s' % icao, 12))
+    except Exception:
+        return None
+    acs = j.get('ac') or []
+    if not acs:
+        return None
+    a = acs[0]
+    lp = a.get('lastPosition') or {}
+    lat = a.get('lat') if a.get('lat') is not None else lp.get('lat')
+    lon = a.get('lon') if a.get('lon') is not None else lp.get('lon')
+    if lat is None or lon is None:
+        return None
+    alt = a.get('alt_baro')
+    ground = str(alt).lower() == 'ground' or bool(a.get('gnd'))
+    if isinstance(alt, (int, float)):
+        alt = alt * 0.3048          # 英尺 -> 米（与 OpenSky 口径一致）
+    elif isinstance(a.get('nav_altitude_mcp'), (int, float)):
+        alt = a['nav_altitude_mcp'] * 0.3048   # 退一步用 MCP 设定高度（近似）
+    else:
+        alt = None
+    gs = a.get('gs')
+    gs = (gs * 0.514444) if isinstance(gs, (int, float)) else None   # 节 -> m/s
+    vr = a.get('baro_rate')
+    vr = (vr * 0.00508) if isinstance(vr, (int, float)) else None    # ft/min -> m/s
+    hdg = a.get('track')
+    if hdg is None:
+        hdg = a.get('nav_heading')
+    return {'lat': lat, 'lon': lon, 'alt': alt, 'ground': ground,
+            'spd': gs, 'hdg': hdg, 'vr': vr}
+
+
 def wx(lat, lon):
     """出发地当前/今日降水，返回 (文字, 级别)"""
     try:
@@ -184,6 +227,11 @@ def status_of(row, snap, state):
     if hit:
         cur = {'lat': hit[6], 'lon': hit[5], 'alt': hit[7], 'ground': bool(hit[8]),
                'spd': hit[9], 'hdg': hit[10], 'vr': hit[11]}
+    # OpenSky 快照没匹配到（或整轮空）时，对"已临近/已过计划起飞"的航班做单航班兜底
+    if cur is None and icao and dep_t and now > dep_t - timedelta(minutes=10):
+        fb = adsblol_callsign(icao)
+        if fb:
+            cur = fb
     rec = state.get(icao) or {}
     prev = rec.get('last')
     loop_n = rec.get('loop_n', 0)
@@ -199,23 +247,37 @@ def status_of(row, snap, state):
     dep = CITIES.get((row.get('出发地') or '').strip())
 
     if cur and cur['ground']:
-        return 'landed', '已落地', 0, ['已抵达目的地机场']
+        g_dest_km = None
+        if dest and cur['lat']:
+            g_dest_km = dist_km((cur['lat'], cur['lon']), (dest[0], dest[1]))
+        if g_dest_km is None or g_dest_km < 30:
+            return 'landed', '已落地', 0, ['已抵达目的地机场（地面滑行中）']
+        return 'landed', '在地面（非目的地）', 1, [
+            '已落地但距目的地 %.0f km，可能备降、经停或数据延迟，建议核实' % g_dest_km]
     if cur:
         left_km = None
         if dest and cur['lat']:
             left_km = dist_km((cur['lat'], cur['lon']), (dest[0], dest[1]))
-        alt = cur['alt'] or 0
-        spd_kmh = (cur['spd'] or 0) * 3.6
+        alt_raw = cur.get('alt')
+        has_alt = isinstance(alt_raw, (int, float))
+        alt = alt_raw if has_alt else 0
+        spd_raw = cur.get('spd')
+        has_spd = isinstance(spd_raw, (int, float))
+        spd_kmh = (spd_raw or 0) * 3.6
         eta = None
         if left_km is not None and spd_kmh > 320:
             # 直飞推算：剩余距离 / 当前地速，再补 5 分钟覆盖进近减速与滑行
             eta = now + timedelta(hours=left_km / spd_kmh) + timedelta(minutes=5)
-        detail = ['高度 %.0f m' % alt, '地速 %.0f km/h' % spd_kmh]
+        detail = []
+        if has_alt:
+            detail.append('高度 %.0f m' % alt)
+        if has_spd:
+            detail.append('地速 %.0f km/h' % spd_kmh)
         if left_km is not None:
             detail.append('距目的地 %.0f km' % left_km)
         lvl, txt = 0, '在飞'
-        # 低空/低速：起飞爬升或进近阶段，ETA 不准，不判延误
-        if alt < 2500 or spd_kmh < 320:
+        # 低空/低速：起飞爬升或进近阶段，ETA 不准，不判延误（拿不到高度就不下这个判断）
+        if (has_alt and alt < 2500) or (has_spd and spd_kmh < 320):
             txt = '进近落地中' if (left_km is not None and left_km < 80) else '起飞爬升中'
             if left_km is not None and left_km < 80:
                 lvl = 0
@@ -229,17 +291,17 @@ def status_of(row, snap, state):
                 lvl, txt = 1, '预计晚 %d 分钟' % delay
             elif delay < -30:
                 txt = '预计提前 %d 分钟' % abs(delay)
-        if eta and not (left_km is not None and (left_km < 90 or alt < 3000)):
+        if eta and not (left_km is not None and (left_km < 90 or (has_alt and alt < 3000))):
             detail.append('参考落地 %s' % eta.strftime('%H:%M'))
         elif left_km is not None and left_km < 90:
             detail.append('已进入进近区域，落地时间以机场实际为准')
-        if prev and prev['lat'] and cur['lat']:
+        if prev and prev.get('lat') and cur['lat']:
             spd_km = max(3.0, spd_kmh / 60 * 4)  # 按 4 分钟一轮估
-            if alt > 2000 and dist_km((prev['lat'], prev['lon']), (cur['lat'], cur['lon'])) < spd_km * 0.25:
+            if (not has_alt or alt > 2000) and dist_km((prev['lat'], prev['lon']), (cur['lat'], cur['lon'])) < spd_km * 0.25:
                 rec['loop_n'] = loop_n + 1
             else:
                 rec['loop_n'] = 0
-        if rec['loop_n'] >= 1 and alt < 8000 and (left_km is None or left_km < 250):
+        if rec['loop_n'] >= 1 and (not has_alt or alt < 8000) and (left_km is None or left_km < 250):
             lvl, txt = 2, '疑似盘旋等待'
             detail.insert(0, '连续两轮位置未按航速前进，可能在等待降落指令')
         return ('loop' if txt == '空中盘旋' else 'flying'), txt, lvl, detail
@@ -251,6 +313,13 @@ def status_of(row, snap, state):
         except Exception:
             gap = 999
         if gap < 45:
+            # ADS-B 落地后会因地面遮蔽丢信号：最后位置低空且贴着目的地，直接判已落地
+            if prev and prev.get('lat') and dest and (prev.get('alt') or 0) < 1500:
+                d = dist_km((prev['lat'], prev['lon']), (dest[0], dest[1]))
+                if d < 30:
+                    return 'landed', '已落地', 0, [
+                        '最后位置距目的地 %.0f km、高度 %.0f m 后失信号（落地遮蔽，属正常）'
+                        % (d, prev.get('alt') or 0)]
             return 'unknown', ('刚失去信号' if gap < 3 else '暂时无信号'), 1, [('上一轮还在飞，可能正在降落' if gap < 3 else '上次捕获 %.0f 分钟前，可能已落地或在覆盖盲区' % gap)]
     if arr_t and now > arr_t + timedelta(minutes=30):
         return 'landed', '已落地（按时刻）', 0, ['已过计划到达 30 分钟以上']
