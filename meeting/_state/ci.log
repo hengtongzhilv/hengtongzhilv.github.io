@@ -1,11 +1,6 @@
-Traceback (most recent call last):
-  File "/home/runner/work/hengtongzhilv.github.io/hengtongzhilv.github.io/meeting/_engine/cloud_sync.py", line 158, in <module>
-    sys.exit(main())
-             ^^^^^^
-  File "/home/runner/work/hengtongzhilv.github.io/hengtongzhilv.github.io/meeting/_engine/cloud_sync.py", line 98, in main
-    files = decrypt_vault(pw)
-            ^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/hengtongzhilv.github.io/hengtongzhilv.github.io/meeting/_engine/cloud_sync.py", line 84, in decrypt_vault
-    raw = AESGCM(key).decrypt(base64.b64decode(blob['nonce']),
-          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cryptography.exceptions.InvalidTag
+清单里 3 场会议，共 55 条行程
+  adsb.lol：12 个圆，去重后 100 架（失败 0 个）
+  ✓ 1d05934e：33 行，在飞 0，已落地 0，待起飞 10，需关注 0
+  ✓ 8f15d1a0：10 行，在飞 0，已落地 6，待起飞 1，需关注 0
+  ✓ cdb535b3：12 行，在飞 0，已落地 11，待起飞 0，需关注 0
+完成：2027-01-01 00:33
