@@ -179,6 +179,14 @@ _FALLBACK = {'n': 0, 'cap': 40}  # 单轮 adsb.lol 兜底查询次数上限
 # 不配 client_id/secret 就走匿名（额度小、按 IP 分桶）；配了就自动带上 Bearer。
 OSKY_ID = (os.environ.get('OPENSKY_CLIENT_ID') or '').strip()
 OSKY_SECRET = (os.environ.get('OPENSKY_CLIENT_SECRET') or '').strip()
+if not (OSKY_ID and OSKY_SECRET):
+    # 本机兜底：读本地凭据文件（认证账号 4000 credits/天，匿名只有 400，差 10 倍）
+    try:
+        _c = json.load(open(os.path.join(BASE, 'opensky_credentials.json'), encoding='utf-8'))
+        OSKY_ID = (OSKY_ID or (_c.get('clientId') or '')).strip()
+        OSKY_SECRET = (OSKY_SECRET or (_c.get('clientSecret') or '')).strip()
+    except Exception:  # noqa: BLE001
+        pass
 OSKY_TOKEN_URL = ('https://auth.opensky-network.org/auth/realms/opensky-network'
                   '/protocol/openid-connect/token')
 _OSKY = {'token': None, 'exp': 0.0}
