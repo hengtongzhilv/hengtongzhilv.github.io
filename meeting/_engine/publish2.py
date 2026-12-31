@@ -149,7 +149,8 @@ def build_one(name, meta, reg):
                       'dep_t': dep_t,
                       'arr_t': (r.get('计划到达') or '').strip(),
                       'note': (r.get('备注') or '').strip(),
-                      'code': code, 'txt': txt, 'lvl': max(lvl, wlvl_eff),
+                      # 天气只作"留意"标记（封顶 1），否则同城出发的航班会集体飘红
+                      'code': code, 'txt': txt, 'lvl': max(lvl, min(wlvl_eff, 1)),
                       'detail': ' · '.join([d for d in detail if d]),
                       'vip': 1 if vip not in ('', '0', '否', 'N', 'NO') else 0,
                       'day': day,
@@ -162,16 +163,6 @@ def build_one(name, meta, reg):
     # 重点嘉宾置顶 → 异常次之 → 其余按起飞时间
     items.sort(key=lambda x: (-x['vip'], -x['lvl'], x['dep_t'] or '9'))
     payload = {'name': name, 'generated': datetime.now().strftime('%m-%d %H:%M'), 'items': items}
-    raw = json.dumps(payload, ensure_ascii=False).encode('utf-8')
-
-    salt = base64.b64decode(meta['salt'])
-    key = derive(meta['key'], salt, meta['iter'])
-    nonce = secrets.token_bytes(12)
-    ct = AESGCM(key).encrypt(nonce, raw, meta['id'].encode())
-    os.makedirs(DATA, exist_ok=True)
-    with open(os.path.join(DATA, meta['id'] + '.json'), 'w', encoding='utf-8') as f:
-        json.dump({'ct': base64.b64encode(nonce + ct).decode()}, f)
-
     stats = {
         'total': len(items),
         'confirmed': sum(1 for i in items if i['flight'] and i['dep'] != '—' and i['arr'] != '—'
