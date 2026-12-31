@@ -135,10 +135,20 @@ async function hashName(s){
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
 }
 
+// 数据实时源：本机每 10 分钟把加密数据推到 GitHub Pages，页面优先读那里（同域失败则回落本站）
+const LIVE = 'https://hengtongzhilv.github.io/meeting/data/';
+async function getJSON(name){
+  for (const base of [LIVE, 'data/']) {
+    try {
+      const r = await fetch(base + name + '?t=' + Date.now(), {cache: 'no-store'});
+      if (r.ok) return await r.json();
+    } catch (e) {}
+  }
+  throw new Error('数据加载失败');
+}
+
 async function loadIndex(){
-  if (IDX) return IDX;
-  const r = await fetch('data/index.json?t=' + Date.now());
-  IDX = await r.json();
+  IDX = await getJSON('index.json');
   return IDX;
 }
 
@@ -148,8 +158,7 @@ async function deriveKey(secret, saltB64, iter){
     base, {name:'AES-GCM', length:256}, false, ['decrypt']);
 }
 async function decryptPayload(p, secret){
-  const r = await fetch('data/' + p.id + '.json?t=' + Date.now());
-  const d = await r.json();
+  const d = await getJSON(p.id + '.json');
   const key = await deriveKey(secret, p.salt, p.iter);
   const buf = b64(d.ct), iv = buf.slice(0, 12), ct = buf.slice(12);
   const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv, additionalData:enc.encode(p.id)}, key, ct);
