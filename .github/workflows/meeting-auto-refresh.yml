@@ -1,6 +1,7 @@
 name: meeting-auto-refresh
 
 # 每 10 分钟醒一次；脚本内部节流，实际约 20 分钟抓一次航班（保护 OpenSky 免费额度）。
+# 若配了 OPENSKY_CLIENT_ID / OPENSKY_CLIENT_SECRET，额度升到账号档，可把节流调到 5 分钟。
 # 只动 meeting/ 目录，不碰仓库根目录（那边有别的东西在产出）。
 
 on:
@@ -34,6 +35,8 @@ jobs:
       - name: Refresh meeting data
         env:
           MEETING_VAULT_KEY: ${{ secrets.MEETING_VAULT_KEY }}
+          OPENSKY_CLIENT_ID: ${{ secrets.OPENSKY_CLIENT_ID }}
+          OPENSKY_CLIENT_SECRET: ${{ secrets.OPENSKY_CLIENT_SECRET }}
         run: python meeting/_engine/cloud_sync.py
 
       - name: Commit to meeting/
