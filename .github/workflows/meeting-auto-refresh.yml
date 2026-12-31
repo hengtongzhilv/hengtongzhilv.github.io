@@ -1,27 +1,17 @@
-name: meeting-auto-refresh
-
-# 点火：meeting/_state/ping.json 被改写 → push 事件启动本 workflow。
-# job 自己每 4 分钟刷新一轮，跑一段后自然结束，之后任意一次 ping 再点火接力。
-#
-# 2026-12-31 排障记录（重要，别删）：
-#   现象：从 18:01 起数据不再更新，但 ping 每 5 分钟照常点火、Actions 里 run 一直 pending/cancelled。
-#   原因一：旧 job 每轮 git rebase 撞上人工推送，冲突无人处理 → 循环永久卡死，且长占 concurrency group。
-#   原因二（致命）：云端 Secrets 里的 MEETING_VAULT_KEY 与本地 vault_key.txt 不一致
-#          → cloud_sync 解 vault.bin 报 cryptography.exceptions.InvalidTag
-#          → 每轮抓取直接崩，数据一个字都不更新。
-#   这一版：每轮先 reset 到远端；cloud_sync 加 timeout；抓取失败不提交（避免刷垃圾 commit）；
-#          日志只在成功时留档。等 Secret 改成本地 vault_key.txt 的内容后，链路自动恢复。
-
+name: meeting-auto
+# 会议看板自动刷新（零密钥版）
+# 云端不再解密任何名单：只读 meeting/_state/flights.json（无姓名的航班清单），
+# 拉公开 ADS-B 位置，产出 meeting/data/plane_<id>.json 给前端贴姓名用。
 on:
   push:
     paths:
-      - 'meeting/_state/ping.json'
+      - meeting/_state/ping.json
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '0 */3 * * *'
   workflow_dispatch:
 
 concurrency:
-  group: meeting-refresh-v5
+  group: meeting-refresh-v6
   cancel-in-progress: false
 
 permissions:
@@ -30,63 +20,41 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 190
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - name: 准备 Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Install deps
-        run: pip install --quiet cryptography
-
-      - name: Loop refresh
-        env:
-          MEETING_VAULT_KEY: ${{ secrets.MEETING_VAULT_KEY }}
-          OPENSKY_CLIENT_ID: ${{ secrets.OPENSKY_CLIENT_ID }}
-          OPENSKY_CLIENT_SECRET: ${{ secrets.OPENSKY_CLIENT_SECRET }}
+      - name: 循环刷新（约 5 分钟一轮，单次运行 175 分钟）
         run: |
-          set -u
           git config user.name "meeting-bot"
           git config user.email "meeting-bot@users.noreply.github.com"
-          END=$(( $(date +%s) + 5400 ))
-          n=0
-          while [ "$(date +%s)" -lt "$END" ]; do
-            n=$((n+1))
-            echo "==== 第 $n 轮 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') ===="
-            git fetch origin main --quiet || true
-            git reset --hard origin/main || true
-            LOG=meeting/_state/ci.log
-            OK=0
-            if timeout 150 python meeting/_engine/cloud_sync.py > "$LOG" 2>&1; then
-              OK=1
-            else
-              echo "本轮抓取失败（前 20 行日志）："
-              head -n 20 "$LOG" || true
-            fi
-            if [ "$OK" = "0" ]; then
-              echo "抓取失败，不提交，等下一轮"
-              sleep 240
-              continue
-            fi
-            git add -A meeting
-            if git diff --staged --quiet; then
-              echo "数据无变化"
-            else
-              git commit -m "meeting: 自动刷新 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') CST" || true
-              ok=0
+          END=$((SECONDS + 10500))
+          round=0
+          while [ $SECONDS -lt $END ]; do
+            round=$((round + 1))
+            git fetch -q origin main || true
+            git reset --hard -q origin/main
+            echo "=== 第 $round 轮 $(TZ=Asia/Shanghai date '+%m-%d %H:%M:%S') ==="
+            timeout 220 python meeting/_engine/cloud_public.py > meeting/_state/ci.log 2>&1 \
+              || echo "本轮脚本异常，见 ci.log"
+            tail -n 6 meeting/_state/ci.log || true
+            if [ -n "$(git status --porcelain meeting/data meeting/_state)" ]; then
+              git add meeting/data meeting/_state
+              git commit -q -m "meeting: 自动刷新 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') CST" || true
               for i in 1 2 3; do
-                if git push origin HEAD:main; then ok=1; break; fi
-                echo "推送失败，第 $i 次重试"
-                git fetch origin main --quiet || true
-                git rebase origin/main || git rebase --abort || true
-                sleep 5
+                if git push -q origin main 2>/dev/null; then echo "已推送"; break; fi
+                git fetch -q origin main && git pull --rebase -q origin main || true
+                sleep 4
               done
-              echo "推送结果 ok=$ok"
+            else
+              echo "本轮无变化"
             fi
             sleep 240
           done
-          echo "本段循环结束，等待下一次点火"

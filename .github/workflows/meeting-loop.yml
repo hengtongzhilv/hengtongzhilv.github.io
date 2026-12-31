@@ -1,52 +1,11 @@
 name: meeting-loop
-
-# 已停用：原本靠 GitHub 自带 cron 每 20 分钟起一段循环，实测 cron 长期不触发，等于空转。
-# 循环能力已经并入 meeting-auto-refresh.yml（push 点火 + job 内自循环），这边只保留手动触发，
-# 留作应急：需要临时长跑时在 Actions 页面手动 Run workflow。
-
+# 已停用：旧版要解密会议名单（vault），云端密钥与本地对不上，每轮都在解密处崩。
+# 现在刷新由 meeting-auto-refresh.yml 承担：零密钥，只算公开航班位置。
 on:
   workflow_dispatch:
 
-concurrency:
-  group: meeting-loop
-  cancel-in-progress: false
-
-permissions:
-  contents: write
-
 jobs:
-  loop:
+  disabled:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install deps
-        run: pip install --quiet cryptography
-
-      - name: Loop refresh
-        env:
-          MEETING_VAULT_KEY: ${{ secrets.MEETING_VAULT_KEY }}
-          OPENSKY_CLIENT_ID: ${{ secrets.OPENSKY_CLIENT_ID }}
-          OPENSKY_CLIENT_SECRET: ${{ secrets.OPENSKY_CLIENT_SECRET }}
-        run: |
-          git config user.name "meeting-bot"
-          git config user.email "meeting-bot@users.noreply.github.com"
-          END=$(( $(date +%s) + 3300 ))
-          while [ "$(date +%s)" -lt "$END" ]; do
-            python meeting/_engine/cloud_sync.py || echo "本轮抓取失败，继续"
-            git add -A meeting
-            if ! git diff --staged --quiet; then
-              git commit -m "meeting: 自动刷新 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') CST" || true
-              git pull --rebase --autostash origin main || (git rebase --abort || true)
-              git push origin HEAD:main || echo "推送失败，下一轮再试"
-            fi
-            sleep 240
-          done
-          echo "本轮循环结束"
+      - run: echo "meeting-loop 已停用，请用 meeting-auto-refresh.yml"
