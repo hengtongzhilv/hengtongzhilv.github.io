@@ -24,6 +24,14 @@ VAULT = os.path.join(MEETING, 'vault.bin')
 DATA_OUT = os.path.join(MEETING, 'data')
 STATE = os.path.join(MEETING, '_state')
 
+# 关键：GitHub 的机器是 UTC，而名单里的计划时间全是中国时间。
+# 不把进程时区改成北京时间，状态判定会整体错 8 小时（把下午的航班当成凌晨已落地）。
+os.environ['TZ'] = 'Asia/Shanghai'
+try:
+    time.tzset()
+except Exception:  # noqa: BLE001   Windows 没有 tzset，但本机本来就是北京时间
+    pass
+
 
 def log(m):
     print(m, flush=True)
