@@ -124,16 +124,21 @@ def build_one(name, meta, reg):
 
     items = []
     for r in rows:
+        if P.is_train(r.get('航班号')):
+            P.enrich_train(r)     # 火车只填车次时，自动补站名与图定时刻
         code, txt, lvl, detail = P.status_of(r, snap, st)
         dep_city = (r.get('出发地') or '').strip()
+        ckey = dep_city if dep_city in P.CITIES else dep_city[:2]
         w, wlvl = (None, 0)
-        if dep_city in P.CITIES:
-            w, wlvl = P.wx(P.CITIES[dep_city][0], P.CITIES[dep_city][1])
-        wlvl_eff = wlvl if code in ('flying', 'wait', 'late_dep', 'loop') else 0
+        if ckey in P.CITIES:
+            w, wlvl = P.wx(P.CITIES[ckey][0], P.CITIES[ckey][1])
+        HOT = ('flying', 'wait', 'late_dep', 'loop', 'train')
+        wlvl_eff = wlvl if code in HOT else 0
         if wlvl_eff >= 2:
-            detail.append('%s%s，关注起飞延误' % (dep_city, w))
+            note = '关注发车延误' if P.is_train(r.get('航班号') or '') else '关注起飞延误'
+            detail.append('%s%s，%s' % (ckey, w, note))
         items.append({'name': mask_name(r.get('姓名')), 'flight': (r.get('航班号') or '').strip(),
-                      'dep': dep_city, 'arr': (r.get('目的地') or '').strip(),
+                      'dep': dep_city or '—', 'arr': (r.get('目的地') or '').strip() or '—',
                       'dep_t': (r.get('计划起飞') or '').strip(),
                       'arr_t': (r.get('计划到达') or '').strip(),
                       'note': (r.get('备注') or '').strip(),
@@ -153,9 +158,9 @@ def build_one(name, meta, reg):
     with open(os.path.join(DATA, meta['id'] + '.json'), 'w', encoding='utf-8') as f:
         json.dump({'ct': base64.b64encode(nonce + ct).decode()}, f)
 
-    flying = sum(1 for i in items if i['code'] == 'flying')
+    flying = sum(1 for i in items if i['code'] in ('flying', 'train'))
     alert = sum(1 for i in items if i['lvl'] >= 2)
-    print('  ✓ %s：%d 人，在飞 %d，需关注 %d' % (name, len(items), flying, alert))
+    print('  ✓ %s：%d 人，在路上 %d，需关注 %d' % (name, len(items), flying, alert))
     return {'n': len(items), 'flying': flying, 'alert': alert}
 
 
