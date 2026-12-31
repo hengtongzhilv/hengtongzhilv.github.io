@@ -1,15 +1,15 @@
 name: meeting-auto-refresh
 
-# 每 5 分钟一次：由 Netlify 定时函数改动 meeting/_state/ping.json 触发（push），
-# GitHub 自带的 cron 只作为备用。脚本内部还有 4 分钟节流，额度 4000/天够用。
-# 只动 meeting/ 目录，不碰仓库根目录（那边有别的东西在产出）。
+# 点火：meeting/_state/ping.json 被改写 → push 事件启动本 workflow。
+# 启动后不再依赖任何第三方定时器：job 自己每 4 分钟刷新一轮，连续跑约 4.5 小时后自然结束，
+# 之后的任意一次 ping 再点火接力。GitHub 自带 cron 实测经常整段跳过，只当兜底。
 
 on:
-  schedule:
-    - cron: '*/10 * * * *'
   push:
     paths:
       - 'meeting/_state/ping.json'
+  schedule:
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 concurrency:
@@ -22,11 +22,11 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -35,22 +35,28 @@ jobs:
       - name: Install deps
         run: pip install --quiet cryptography
 
-      - name: Refresh meeting data
+      - name: Loop refresh
         env:
           MEETING_VAULT_KEY: ${{ secrets.MEETING_VAULT_KEY }}
           OPENSKY_CLIENT_ID: ${{ secrets.OPENSKY_CLIENT_ID }}
           OPENSKY_CLIENT_SECRET: ${{ secrets.OPENSKY_CLIENT_SECRET }}
-        run: python meeting/_engine/cloud_sync.py
-
-      - name: Commit to meeting/
         run: |
           git config user.name "meeting-bot"
           git config user.email "meeting-bot@users.noreply.github.com"
-          git add -A meeting
-          if git diff --staged --quiet; then
-            echo "没有变化，跳过提交"
-            exit 0
-          fi
-          git commit -m "meeting: 自动刷新 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') CST"
-          git pull --rebase --autostash origin ${GITHUB_REF_NAME}
-          git push
+          END=$(( $(date +%s) + 16200 ))
+          n=0
+          while [ "$(date +%s)" -lt "$END" ]; do
+            n=$((n+1))
+            echo "==== 第 $n 轮 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') ===="
+            python meeting/_engine/cloud_sync.py || echo "本轮抓取失败，继续"
+            git add -A meeting
+            if git diff --staged --quiet; then
+              echo "无变化"
+            else
+              git commit -m "meeting: 自动刷新 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') CST" || true
+              git pull --rebase --autostash origin main || (git rebase --abort || true)
+              git push origin HEAD:main || echo "推送失败，下一轮再试"
+            fi
+            sleep 240
+          done
+          echo "本段循环结束，等待下一次点火"
