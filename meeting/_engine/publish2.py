@@ -99,12 +99,9 @@ def derive(secret, salt, iters=ITER):
 
 
 def mask_name(n):
+    """历史遗留的姓名打码，现按用户要求取消脱敏，姓名原样展示。"""
     n = (n or '').strip()
-    if len(n) <= 1:
-        return n or '（未填）'
-    if len(n) == 2:
-        return n[0] + '*'
-    return n[0] + '*' + n[-1]
+    return n or '（未填）'
 
 
 def build_one(name, meta, reg):
