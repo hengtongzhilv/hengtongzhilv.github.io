@@ -99,6 +99,16 @@ padding:12px 14px;margin-bottom:8px;cursor:pointer}
 .mcard .mx{color:#c0c7d2;font-size:17px;line-height:1;padding:0 2px}
 .row.vip{box-shadow:0 0 0 1.5px #e3c98d,0 2px 8px rgba(176,138,46,.13)}
 .vstar{color:#b08a2e;font-size:12px;margin-right:5px}
+/* 手动重点嘉宾：星标可点，同一台设备记住 */
+.vstar.tap{cursor:pointer;user-select:none;color:#cbd5e1;font-size:15px;padding:0 4px 0 0;margin-right:4px;transition:color .15s;line-height:1}
+.vstar.tap:hover{color:#b08a2e}
+.vstar.tap.on{color:#b08a2e}
+/* 搜索栏 */
+.sbox{display:flex;gap:8px;align-items:center;margin:0 0 10px}
+.sbox input{flex:1;min-width:0;border:1px solid #d7e0ea;border-radius:10px;padding:9px 12px;font-size:14px;background:#fff;outline:none;-webkit-appearance:none}
+.sbox input:focus{border-color:#1e3a5f;box-shadow:0 0 0 3px rgba(30,58,95,.08)}
+.sbox a{font-size:13px;color:#64748b;cursor:pointer;white-space:nowrap;display:none}
+.sbox a.on{display:inline}
 .meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12.5px;color:#334155}
 .meta i{font-style:normal;color:#94a3b8;font-size:11.5px;margin-right:3px}
 .meta em{font-style:normal;font-weight:600;color:#0f172a}
@@ -162,6 +172,7 @@ padding:4.5px 10px;font-size:11.5px;cursor:pointer;line-height:1.4}
 <div id="detail" class="hide">
   <div class="kpi" id="kpi"></div>
   <div class="wrap">
+    <div class="sbox"><input id="q2" type="search" placeholder="搜姓名 / 航班号 / 城市" autocomplete="off"><a id="qclr">清除</a></div>
     <div class="bar"><span id="stamp"></span><a id="reload">立即刷新</a></div>
     <div id="rows"></div>
     <div class="ft"><a id="exit" style="color:#1e3a5f;cursor:pointer">← 退出并返回</a></div>
@@ -172,7 +183,7 @@ padding:4.5px 10px;font-size:11.5px;cursor:pointer;line-height:1.4}
 const $ = s => document.querySelector(s);
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const enc = new TextEncoder();
-let IDX = null, PROJ = null, KEY = null, TIMER = null, NAME = '', FILTER = null;
+let IDX = null, PROJ = null, KEY = null, TIMER = null, NAME = '', FILTER = null, SEARCH = '';
 
 /* ===== 本机记住已解锁的会议：同一台设备输过一次，之后点链接直接进；换设备要重输 ===== */
 const UKEY = 'u_';
@@ -319,6 +330,52 @@ function setMk(name, v){
 }
 function mkLabel(v){ const m = MKS.find(x => x[0] === v); return m ? m[1] : ''; }
 
+/* 重点嘉宾也能手动设：云端只知道航班，不知道谁是领导，所以入口放在这儿。
+   同样只存这台设备的浏览器，换设备重新点一次 */
+const VKEY = 'vip_';
+function vipSet(){
+  try { return new Set(JSON.parse(localStorage.getItem(VKEY + (PROJ ? PROJ.id : 'x')) || '[]')); }
+  catch (e) { return new Set(); }
+}
+function isVip(i){ return !!i.vip || vipSet().has(i.name); }
+function toggleVip(idx){
+  const it = CURITEMS[idx]; if (!it) return;
+  const s = vipSet();
+  if (s.has(it.name)) s.delete(it.name); else s.add(it.name);
+  try { localStorage.setItem(VKEY + (PROJ ? PROJ.id : 'x'), JSON.stringify([...s])); } catch (e) {}
+  const y = window.scrollY;
+  render(CURDATA);
+  window.scrollTo(0, y);
+}
+
+/* 还剩多少分钟落地（用当前位置和地速推） */
+function etaMin(i){
+  const p = i.pos || {};
+  if (p.left_km == null || !p.spd || p.spd < 100) return null;
+  return Math.round(p.left_km / p.spd * 60);
+}
+/* 阶段：即将落地 > 飞行中 > 刚起飞 > 未起飞 > 已落地 */
+function phaseOf(i){
+  if (i.code === 'flying') {
+    const e = etaMin(i);
+    if (e != null && e <= 45) return 'soon';
+    const pc = (i.pos || {}).pct;
+    if (pc != null && pc < 0.2) return 'takeoff';
+    return 'cruise';
+  }
+  if (i.code === 'train') return 'train';
+  if (i.code === 'wait') return 'wait';
+  if (i.code === 'landed') return 'landed';
+  return 'other';
+}
+const PHASE_RANK = {soon: 10, cruise: 20, takeoff: 25, train: 30, wait: 35, other: 40, landed: 60};
+function byPrio(a, b){
+  const ra = PHASE_RANK[phaseOf(a)] || 40, rb = PHASE_RANK[phaseOf(b)] || 40;
+  if (ra !== rb) return ra - rb;
+  const ea = etaMin(a), eb = etaMin(b);
+  return (ea == null ? 999 : ea) - (eb == null ? 999 : eb);
+}
+
 /* "2027-01-08 06:00" → "06:00" */
 function hm(s){
   const m = (s || '').match(/(\d{1,2}:\d{2})\s*$/);
@@ -367,11 +424,14 @@ function card(i, idx){
   const sub = (i.txt && i.txt !== '在飞' && i.txt !== b[0])
     ? i.txt.replace('预计', '').replace('分钟', '分').replace('小时', 'h').replace('分 分', '分') : '';
   const subTag = sub ? `<span class="tag2">${esc(sub)}</span>` : '';
-  return `<div class="row${i.lvl >= 2 ? ' warn' : ''}${i.vip ? ' vip' : ''}${mk ? ' done' : ''}">
-    <div class="l1"><span class="who">${i.vip ? '<span class="vstar">★</span>' : ''}<b>${esc(i.name)}</b>
+  const soonTag = (phaseOf(i) === 'soon' && etaMin(i) != null)
+    ? `<span class="tag2" style="color:#b45309;background:#fef3c7">约 ${etaMin(i)} 分后落地</span>` : '';
+  const vip = isVip(i);
+  return `<div class="row${i.lvl >= 2 ? ' warn' : ''}${vip ? ' vip' : ''}${mk ? ' done' : ''}">
+    <div class="l1"><span class="who"><span class="vstar tap${vip ? ' on' : ''}" onclick="event.stopPropagation();toggleVip(${idx})" title="${vip ? '取消重点嘉宾' : '设为重点嘉宾'}">${vip ? '★' : '☆'}</span><b>${esc(i.name)}</b>
       <span class="fl">${esc(i.flight || '未填')}${d ? ' · ' + esc(d) : ''}</span>
       ${mk ? `<span class="mkflag">${mkLabel(mk)}</span>` : ''}</span>
-      <span class="tgs">${subTag}<span class="tag" style="color:${b[1]};background:${b[2]}">${esc(b[0])}</span></span></div>
+      <span class="tgs">${soonTag}${subTag}<span class="tag" style="color:${b[1]};background:${b[2]}">${esc(b[0])}</span></span></div>
     <div class="l2">${esc(i.dep)} → ${esc(i.arr)}</div>
     ${bits.length ? `<div class="meta">${bits.join('')}</div>` : ''}
     ${posLine}${prog}${wxp}
@@ -394,6 +454,12 @@ function kpiPick(k){
   if (!CURDATA) return;
   render(CURDATA);
   window.scrollTo(0, 0);
+}
+function clearSearch(){
+  SEARCH = '';
+  const q = $('#q2'); if (q) q.value = '';
+  const c = $('#qclr'); if (c) c.classList.remove('on');
+  if (CURDATA) render(CURDATA);
 }
 
 function render(data){
@@ -435,29 +501,39 @@ function render(data){
   $('#kpi').innerHTML = KP.map(([k, v, l, c]) =>
     `<div class="${c}${FILTER === k ? ' on' : ''}" onclick="kpiPick('${k}')"><b>${v}</b><span>${l}</span></div>`).join('');
 
-  const plain = i => !i.vip && rest(i) && i.lvl < 2;
+  const plain = i => !isVip(i) && i.lvl < 2;
+  const hit = i => !SEARCH || [i.name, i.flight, i.dep, i.arr, i.txt, i.detail]
+    .join(' ').toLowerCase().indexOf(SEARCH) >= 0;
+  const vis = i => hit(i) && rest(i);
   const KF = {confirmed: isConfirmed, fly: i => fly(i.code), landed: i => i.code === 'landed',
     wait: i => i.code === 'wait', alert: i => i.lvl >= 2};
   let html = '';
-  if (FILTER && KF[FILTER]) {
+  if (SEARCH) {
+    const sel = its.filter(hit).slice().sort(byPrio);
+    html += `<div class="fbar"><span>搜「${esc(SEARCH)}」· ${sel.length} 人</span><a onclick="clearSearch()">清除</a></div>`;
+    sel.forEach(i => { html += card(i, its.indexOf(i)); });
+  } else if (FILTER && KF[FILTER]) {
     const sel = its.filter(KF[FILTER]);
     const label = {confirmed: '行程已确定', fly: '在飞行中', landed: '已落地', wait: '未起飞', alert: '需关注'}[FILTER];
     html += `<div class="fbar"><span>只看：${label} · ${sel.length} 人</span><a onclick="kpiPick('all')">清除筛选</a></div>`;
     sel.forEach(i => { html += card(i, its.indexOf(i)); });
   } else {
+    /* 组内统一按紧急度排：即将落地 → 飞行中 → 刚起飞 → 未起飞 → 已落地 */
     const groups = [
-      ['重点嘉宾', its.filter(i => i.vip && rest(i))],
-      ['异常航班', its.filter(i => !i.vip && rest(i) && i.lvl >= 2)],
-      ['正在路上 · 飞行与车程', its.filter(i => plain(i) && fly(i.code))],
-      ['已落地 · 待接机', its.filter(i => plain(i) && i.code === 'landed')],
-      ['未起飞 · 待出发', its.filter(i => plain(i) && i.code === 'wait')],
-      ['待确认', its.filter(i => plain(i) && !fly(i.code) && i.code !== 'landed' && i.code !== 'wait')],
-      ['已接到 · 已完成', its.filter(i => isDone(i))],
+      ['重点嘉宾', its.filter(i => isVip(i) && vis(i))],
+      ['异常航班', its.filter(i => !isVip(i) && vis(i) && i.lvl >= 2)],
+      ['即将落地 · 准备接机', its.filter(i => plain(i) && vis(i) && phaseOf(i) === 'soon')],
+      ['正在路上 · 飞行与车程', its.filter(i => plain(i) && vis(i) && fly(i.code) && phaseOf(i) !== 'soon')],
+      ['已落地 · 待接机', its.filter(i => plain(i) && vis(i) && i.code === 'landed')],
+      ['未起飞 · 待出发', its.filter(i => plain(i) && vis(i) && i.code === 'wait')],
+      ['待确认', its.filter(i => plain(i) && vis(i) && !fly(i.code) && i.code !== 'landed' && i.code !== 'wait')],
+      ['已接到 · 已完成', its.filter(i => hit(i) && isDone(i))],
     ];
     groups.forEach(([t, arr]) => {
       if (!arr.length) return;
-      html += `<div class="grp"><b>${t}</b><span>${arr.length}</span></div>`;
-      arr.forEach(i => { html += card(i, its.indexOf(i)); });
+      const list = arr.slice().sort(byPrio);
+      html += `<div class="grp"><b>${t}</b><span>${list.length}</span></div>`;
+      list.forEach(i => { html += card(i, its.indexOf(i)); });
     });
   }
   $('#rows').innerHTML = html;
@@ -541,12 +617,19 @@ async function resume(){
 
 $('#find').onclick = find;
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') find(); });
+/* 几百人的大会，靠搜才能找到人；边打边筛，不用按回车 */
+$('#q2').addEventListener('input', e => {
+  SEARCH = e.target.value.trim().toLowerCase();
+  const c = $('#qclr'); if (c) c.classList.toggle('on', !!SEARCH);
+  if (CURDATA) render(CURDATA);
+});
 $('#reload').onclick = async () => {
   try { const r = await decryptPayload(PROJ, KEY); await mergeLive(PROJ, r.data); render(r.data); } catch (e) {}
 };
 $('#exit').onclick = () => {
   if (TIMER) { clearInterval(TIMER); TIMER = null; }
   KEY = null; PROJ = null; FILTER = null;
+  SEARCH = ''; { const q = $('#q2'); if (q) q.value = ''; const c = $('#qclr'); if (c) c.classList.remove('on'); }
   history.replaceState(null, '', window.location.pathname);
   $('#detail').classList.add('hide'); $('#home').classList.remove('hide');
   $('#result').innerHTML = ''; $('#q').value = '';
