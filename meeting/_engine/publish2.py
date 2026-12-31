@@ -130,6 +130,8 @@ def build_one(name, meta, reg):
         arr_city = (r.get('目的地') or '').strip()
         ckey = P.city_key(dep_city)
         wxi = P.wx_full(P.CITIES[ckey][0], P.CITIES[ckey][1]) if ckey in P.CITIES else None
+        akey = P.city_key(arr_city)
+        awx = P.wx_full(P.CITIES[akey][0], P.CITIES[akey][1]) if akey in P.CITIES else None
         wlvl = wxi['lvl'] if wxi else 0
         HOT = ('flying', 'wait', 'late_dep', 'loop', 'train')
         wlvl_eff = wlvl if code in HOT else 0
@@ -153,7 +155,8 @@ def build_one(name, meta, reg):
                       'day': day,
                       'train': 1 if P.is_train(r.get('航班号') or '') else 0,
                       'pos': pos,
-                      'wx': ({'city': ckey, 'txt': wxi['txt'], 't': wxi['t']} if wxi else None)})
+                      'wx': ({'city': ckey, 'txt': wxi['txt'], 't': wxi['t']} if wxi else None),
+                      'dwx': ({'city': akey, 'txt': awx['txt'], 't': awx['t']} if awx else None)})
     json.dump(st, open(spath, 'w', encoding='utf-8'), ensure_ascii=False)
 
     # 重点嘉宾置顶 → 异常次之 → 其余按起飞时间
