@@ -296,7 +296,7 @@ def wx_full(lat, lon):
         txt = '晴' if code in (0, 1) else ('多云' if code in (2, 3) else '')
         lvl = 0
         if code in snow or (p > 0 and t is not None and t <= 0):
-            txt, lvl = ('降雪 %.1fmm' % p if p else '降雪'), 3
+            txt, lvl = ('降雪 %.1fmm' % p if p >= 0.1 else '降雪'), 3
         elif code in rain or p > 0.2:
             if p >= 2:
                 txt, lvl = '降雨 %.1fmm' % p, 3
@@ -641,12 +641,7 @@ def status_of(row, snap, state, out=None):
             # 直飞推算：剩余距离 / 当前地速，再补 5 分钟覆盖进近减速与滑行
             eta = now + timedelta(hours=left_km / spd_kmh) + timedelta(minutes=5)
         detail = []
-        if has_alt:
-            detail.append('高度 %.0f m' % alt)
-        if has_spd:
-            detail.append('地速 %.0f km/h' % spd_kmh)
-        if left_km is not None:
-            detail.append('距目的地 %.0f km' % left_km)
+        # 高度/地速/距目的地/推算落地都由前端从 pos 字段单独展示，这里不再重复拼
         lvl, txt = 0, '在飞'
         # 低空/低速：起飞爬升或进近阶段，ETA 不准，不判延误（拿不到高度就不下这个判断）
         if (has_alt and alt < 2500) or (has_spd and spd_kmh < 320):
@@ -663,9 +658,7 @@ def status_of(row, snap, state, out=None):
                 lvl, txt = 1, '预计晚 %d 分钟' % delay
             elif delay < -30:
                 txt = '预计提前 %d 分钟' % abs(delay)
-        if eta and not (left_km is not None and (left_km < 90 or (has_alt and alt < 3000))):
-            detail.append('参考落地 %s' % eta.strftime('%H:%M'))
-        elif left_km is not None and left_km < 90:
+        if left_km is not None and left_km < 90:
             detail.append('已进入进近区域，落地时间以机场实际为准')
         if prev and prev.get('lat') and cur['lat']:
             spd_km = max(3.0, spd_kmh / 60 * 4)  # 按 4 分钟一轮估
@@ -698,13 +691,18 @@ def status_of(row, snap, state, out=None):
             _fill_pos(out, prev, dep, dest,
                       alt=(prev.get('alt') if prev else None),
                       spd_kmh=(prev.get('spd') * 3.6 if prev and isinstance(prev.get('spd'), (int, float)) else None))
+            if arr_t and now < arr_t:
+                # 计划到达时间还没到：大概率是下降阶段低空失去 ADS-B 覆盖，仍算"在路上"
+                return ('flying', '低空·信号暂失', 0,
+                        ['上一轮还在飞，按计划 %s 落地；下降段离地近，常收不到信号'
+                         % arr_t.strftime('%H:%M')])
             return 'unknown', ('刚失去信号' if gap < 3 else '暂时无信号'), 1, [('上一轮还在飞，可能正在降落' if gap < 3 else '上次捕获 %.0f 分钟前，可能已落地或在覆盖盲区' % gap)]
     if arr_t and now > arr_t + timedelta(minutes=30):
         return 'landed', '已落地（按时刻）', 0, ['按计划时刻应已到达，暂无实时信号（接机前建议电话确认）']
     if dep_t and now > dep_t + timedelta(minutes=90):
         return 'late_dep', '长时间无信号', 2, ['已过计划起飞 90 分钟仍无位置，建议人工核实']
     if dep_t and now > dep_t + timedelta(minutes=20):
-        return 'unknown', '已起飞 / 暂无信号', 1, ['已过计划起飞，暂未捕获位置（低空或覆盖盲区属正常）']
+        return 'unknown', '已起飞 / 暂无信号', 1, ['已过计划起飞，未捕获到该航班位置；请先核对航班号是否与登机牌一致（低空或覆盖盲区也会这样）']
     if dep_t:
         return 'wait', '待起飞', 0, ['计划 %s 起飞' % dep_t.strftime('%m-%d %H:%M')]
     return 'unknown', '状态未知', 1, ['无时刻，无信号']
@@ -756,7 +754,8 @@ def build(csv_path):
                       'dep_t': (r.get('计划起飞') or '').strip(),
                       'arr_t': (r.get('计划到达') or '').strip(),
                       'note': (r.get('备注') or '').strip(),
-                      'txt': txt, 'lvl': max(lvl, wlvl_eff),
+                      # 天气只作"留意"提示，不把整张卡提到异常组（否则同城出发全部飘红）
+                      'txt': txt, 'lvl': max(lvl, min(wlvl_eff, 1)),
                       'detail': ' · '.join([d for d in detail if d]),
                       'wx': w, 'wxlvl': wlvl, 'code': code})
     json.dump(st, open(STATE, 'w', encoding='utf-8'), ensure_ascii=False)
