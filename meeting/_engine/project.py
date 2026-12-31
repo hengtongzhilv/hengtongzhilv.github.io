@@ -32,6 +32,57 @@ STATE = os.path.join(BASE, 'data', 'project_state.json')
 sys.path.insert(0, BASE)
 from card import CITIES  # noqa: E402
 
+# card.py 的城市表偏国际航线，国内通航点缺口很大（三亚、合肥、成都…全没有），
+# 而会议团恰恰全是国内航线。这里补一批主要通航城市，坐标取机场位置。
+_CN_EXTRA = {
+    '三亚': (18.25, 109.51), '海口': (19.93, 110.46), '合肥': (31.78, 117.30),
+    '成都': (30.57, 104.07), '重庆': (29.72, 106.64), '西安': (34.34, 108.94),
+    '杭州': (30.23, 120.42), '南京': (31.99, 118.79), '长沙': (28.19, 113.22),
+    '郑州': (34.74, 113.66), '济南': (36.55, 117.12), '青岛': (36.27, 120.37),
+    '沈阳': (41.64, 123.48), '大连': (38.97, 121.54), '哈尔滨': (45.62, 126.25),
+    '长春': (43.99, 125.69), '石家庄': (38.28, 114.70), '太原': (37.75, 112.63),
+    '呼和浩特': (40.85, 111.82), '兰州': (36.51, 103.62), '西宁': (36.53, 102.04),
+    '银川': (38.32, 106.39), '乌鲁木齐': (43.91, 87.47), '拉萨': (29.30, 90.91),
+    '昆明': (25.10, 102.79), '贵阳': (26.54, 106.80), '南宁': (22.61, 108.17),
+    '福州': (25.93, 119.66), '厦门': (24.54, 118.13), '南昌': (28.86, 115.90),
+    '宁波': (29.83, 121.46), '温州': (27.91, 120.85), '珠海': (22.01, 113.38),
+    '汕头': (23.43, 116.76), '湛江': (21.22, 110.36), '桂林': (25.22, 110.30),
+    '宜昌': (30.55, 111.48), '襄阳': (32.15, 112.03), '洛阳': (34.74, 112.39),
+    '绵阳': (31.43, 104.74), '丽江': (26.68, 100.25), '大理': (25.65, 100.32),
+    '西双版纳': (22.00, 100.80), '张家界': (29.10, 110.44), '黄山': (29.73, 118.26),
+    '义乌': (29.34, 120.03), '舟山': (29.94, 122.21), '泉州': (24.99, 118.59),
+    '赣州': (25.85, 114.78), '北海': (21.54, 109.29), '柳州': (24.21, 109.40),
+    '烟台': (37.66, 120.98), '威海': (37.19, 122.23), '徐州': (34.06, 117.28),
+    '无锡': (31.49, 120.43), '常州': (31.94, 119.78), '盐城': (33.43, 120.20),
+    '临沂': (35.05, 118.41), '济宁': (35.29, 116.35), '包头': (40.56, 109.99),
+    '鄂尔多斯': (39.49, 109.86), '海拉尔': (49.21, 119.82), '大庆': (47.35, 125.10),
+    '牡丹江': (44.52, 129.02), '齐齐哈尔': (47.24, 123.92), '延吉': (42.88, 129.45),
+    '常德': (28.92, 111.64), '衡阳': (26.72, 112.65), '库尔勒': (41.70, 86.12),
+    '喀什': (39.54, 76.02), '西昌': (27.81, 102.24), '泸州': (28.85, 105.39),
+    '宜宾': (28.86, 104.53), '遵义': (27.81, 107.25), '敦煌': (40.16, 94.81),
+    '哈密': (42.86, 93.67), '克拉玛依': (45.47, 84.94),
+}
+CITIES = dict(CITIES)
+CITIES.update({k: (v[0], v[1], '中国', 'CNY', '110') for k, v in _CN_EXTRA.items()})
+
+# 机场名/航站楼 → 城市（表格里常写"新桥机场""宝安T3"，直接匹配不上城市表）
+AIRPORT_ALIAS = {
+    '新桥': '合肥', '宝安': '深圳', '白云': '广州', '浦东': '上海', '虹桥': '上海',
+    '首都': '北京', '大兴': '北京', '双流': '成都', '天府': '成都', '江北': '重庆',
+    '咸阳': '西安', '萧山': '杭州', '禄口': '南京', '天河': '武汉', '长水': '昆明',
+    '高崎': '厦门', '龙洞堡': '贵阳', '吴圩': '南宁', '美兰': '海口', '凤凰': '三亚',
+    '桃仙': '沈阳', '周水子': '大连', '太平': '哈尔滨', '龙嘉': '长春', '遥墙': '济南',
+    '胶东': '青岛', '流亭': '青岛', '正定': '石家庄', '武宿': '太原', '中川': '兰州',
+    '曹家堡': '西宁', '河东': '银川', '地窝堡': '乌鲁木齐', '贡嘎': '拉萨',
+    '长乐': '福州', '昌北': '南昌', '栎社': '宁波', '龙湾': '温州', '金湾': '珠海',
+    '两江': '桂林', '三峡': '宜昌', '北郊': '襄阳', '荷花': '张家界', '屯溪': '黄山',
+    '义乌': '义乌', '普陀山': '舟山', '晋江': '泉州', '黄金': '赣州', '福成': '北海',
+    '白莲': '柳州', '莱山': '烟台', '大水泊': '威海', '观音': '徐州', '硕放': '无锡',
+    '奔牛': '常州', '南洋': '盐城', '沭埠岭': '临沂', '曲阜': '济宁', '二里半': '包头',
+    '伊金霍洛': '鄂尔多斯', '东山': '海拉尔', '萨尔图': '大庆', '海浪': '牡丹江',
+    '三家子': '齐齐哈尔', '朝阳川': '延吉', '桃花源': '常德', '南岳': '衡阳',
+}
+
 # IATA 两字码 -> ICAO 三字码（国内主流航司，与 flight.py 一致）
 IATA2ICAO = {
     'CA': 'CCA', 'MU': 'CES', 'CZ': 'CSN', 'HU': 'CHH', '3U': 'CSC', 'ZH': 'CSZ',
@@ -70,6 +121,22 @@ def icao_of(code):
     if len(c) >= 3 and c[:2].isalpha():
         return IATA2ICAO.get(c[:2], c[:2]) + c[2:]
     return c
+
+
+def city_key(s):
+    """把"三亚凤凰机场T3""新桥机场"这类写法归到城市表的 key"""
+    s = (s or '').strip().replace(' ', '')
+    if not s:
+        return ''
+    if s in CITIES:
+        return s
+    for k in CITIES:
+        if len(k) >= 2 and k in s:
+            return k
+    for alias, city in AIRPORT_ALIAS.items():
+        if alias in s:
+            return city
+    return s[:2]
 
 
 def dist_km(a, b):
@@ -206,29 +273,55 @@ def adsblol_callsign(icao):
             'spd': gs, 'hdg': hdg, 'vr': vr}
 
 
-def wx(lat, lon):
-    """出发地当前/今日降水，返回 (文字, 级别)"""
+_WX_CACHE = {}
+
+
+def wx_full(lat, lon):
+    """出发地/目的地当前天气，返回 {'txt','lvl','t','wind'}；失败返回 None。带进程内缓存。"""
+    key = (round(lat, 1), round(lon, 1))
+    if key in _WX_CACHE:
+        return _WX_CACHE[key]
+    out = None
     try:
         u = ('https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f'
-             '&current=temperature_2m,precipitation,weather_code&timezone=auto' % (lat, lon))
+             '&current=temperature_2m,precipitation,weather_code,wind_speed_10m&timezone=auto'
+             % (lat, lon))
         d = json.loads(get(u, 15)).get('current') or {}
         code = d.get('weather_code')
         p = d.get('precipitation') or 0
         t = d.get('temperature_2m')
+        ws = d.get('wind_speed_10m')
         snow = {71, 73, 75, 77, 85, 86}
         rain = {51, 53, 55, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99}
         txt = '晴' if code in (0, 1) else ('多云' if code in (2, 3) else '')
+        lvl = 0
         if code in snow or (p > 0 and t is not None and t <= 0):
-            return '降雪 %.1fmm' % p if p else '降雪', 3
-        if code in rain or p > 0.2:
+            txt, lvl = ('降雪 %.1fmm' % p if p else '降雪'), 3
+        elif code in rain or p > 0.2:
             if p >= 2:
-                return '降雨 %.1fmm' % p, 3
-            if p > 0:
-                return '降雨 %.1fmm' % p, 2
-            return '有雨', 2
-        return txt or '阴', 0
+                txt, lvl = '降雨 %.1fmm' % p, 3
+            elif p >= 0.2:
+                txt, lvl = '小雨', 2
+            elif p > 0:
+                txt, lvl = '微量降水', 1
+            else:
+                txt, lvl = '有雨', 2
+        else:
+            txt = txt or '阴'
+        out = {'txt': txt, 'lvl': lvl, 't': (round(t) if isinstance(t, (int, float)) else None),
+               'wind': (round(ws) if isinstance(ws, (int, float)) else None)}
     except Exception:
+        out = None
+    _WX_CACHE[key] = out
+    return out
+
+
+def wx(lat, lon):
+    """出发地当前/今日降水，返回 (文字, 级别)"""
+    d = wx_full(lat, lon)
+    if not d:
         return None, 0
+    return d['txt'], d['lvl']
 
 
 # ---------- 火车（高铁/动车/普速）----------
@@ -441,8 +534,50 @@ def train_status_of(row, now):
     return 'wait', '待发车', 0, detail
 
 
-def status_of(row, snap, state):
-    """返回 (代码, 显示文本, 级别 0正常/1关注/2重要, 明细)"""
+def nearest_city(lat, lon):
+    """坐标附近最近的通航城市，返回 (城市名, 距离km)；一个都算不出来就 None"""
+    best = None
+    for k, v in CITIES.items():
+        try:
+            d = dist_km((lat, lon), (v[0], v[1]))
+        except Exception:  # noqa: BLE001
+            continue
+        if best is None or d < best[1]:
+            best = (k, d)
+    return best
+
+
+def _fill_pos(out, cur, dep, dest, left_km=None, eta=None, alt=None, spd_kmh=None):
+    """把"现在在哪、还剩多远、几点落地"这些位置信息装进 out（给前端用）"""
+    if not isinstance(out, dict):
+        return
+    if not cur or cur.get('lat') is None:
+        return
+    near = nearest_city(cur['lat'], cur['lon'])
+    pct = None
+    if dep and dest:
+        tot = dist_km((dep[0], dep[1]), (dest[0], dest[1]))
+        if tot and tot > 300:
+            done = dist_km((dep[0], dep[1]), (cur['lat'], cur['lon']))
+            pct = max(0.0, min(1.0, done / tot))
+    out.update({
+        'lat': round(cur['lat'], 4), 'lon': round(cur['lon'], 4),
+        'alt': (round(alt) if isinstance(alt, (int, float)) else None),
+        'spd': (round(spd_kmh) if isinstance(spd_kmh, (int, float)) else None),
+        'left_km': (round(left_km) if isinstance(left_km, (int, float)) else None),
+        'eta': (eta.strftime('%H:%M') if eta else None),
+        'near': (near[0] if near and near[1] < 400 else None),
+        'near_km': (round(near[1]) if near else None),
+        'pct': (round(pct, 3) if pct is not None else None),
+    })
+
+
+def status_of(row, snap, state, out=None):
+    """返回 (代码, 显示文本, 级别 0正常/1关注/2重要, 明细)
+
+    out 传一个 dict 进来，会额外写入位置类信息（lat/lon/alt/spd/left_km/eta/near/pct），
+    供前端显示"飞机现在到哪了、推算几点落地"。不传就完全不影响老调用方。
+    """
     flight = (row.get('航班号') or '').strip()
     if is_train(flight):
         return train_status_of(row, datetime.now())
@@ -478,15 +613,17 @@ def status_of(row, snap, state):
     state[icao] = rec
 
     # 目的地坐标，用来算距离和 ETA
-    dest = CITIES.get((row.get('目的地') or '').strip())
-    dep = CITIES.get((row.get('出发地') or '').strip())
+    dest = CITIES.get(city_key(row.get('目的地')))
+    dep = CITIES.get(city_key(row.get('出发地')))
 
     if cur and cur['ground']:
         g_dest_km = None
         if dest and cur['lat']:
             g_dest_km = dist_km((cur['lat'], cur['lon']), (dest[0], dest[1]))
         if g_dest_km is None or g_dest_km < 30:
+            _fill_pos(out, cur, dep, dest, left_km=0, eta=now)
             return 'landed', '已落地', 0, ['已抵达目的地机场（地面滑行中）']
+        _fill_pos(out, cur, dep, dest, left_km=g_dest_km)
         return 'landed', '在地面（非目的地）', 1, [
             '已落地但距目的地 %.0f km，可能备降、经停或数据延迟，建议核实' % g_dest_km]
     if cur:
@@ -539,6 +676,8 @@ def status_of(row, snap, state):
         if rec['loop_n'] >= 1 and (not has_alt or alt < 8000) and (left_km is None or left_km < 250):
             lvl, txt = 2, '疑似盘旋等待'
             detail.insert(0, '连续两轮位置未按航速前进，可能在等待降落指令')
+        _fill_pos(out, cur, dep, dest, left_km=left_km, eta=eta,
+                  alt=(alt if has_alt else None), spd_kmh=(spd_kmh if has_spd else None))
         return ('loop' if txt == '空中盘旋' else 'flying'), txt, lvl, detail
 
     # 没捕获
@@ -552,9 +691,13 @@ def status_of(row, snap, state):
             if prev and prev.get('lat') and dest and (prev.get('alt') or 0) < 1500:
                 d = dist_km((prev['lat'], prev['lon']), (dest[0], dest[1]))
                 if d < 30:
+                    _fill_pos(out, prev, dep, dest, left_km=0)
                     return 'landed', '已落地', 0, [
                         '最后位置距目的地 %.0f km、高度 %.0f m 后失信号（落地遮蔽，属正常）'
                         % (d, prev.get('alt') or 0)]
+            _fill_pos(out, prev, dep, dest,
+                      alt=(prev.get('alt') if prev else None),
+                      spd_kmh=(prev.get('spd') * 3.6 if prev and isinstance(prev.get('spd'), (int, float)) else None))
             return 'unknown', ('刚失去信号' if gap < 3 else '暂时无信号'), 1, [('上一轮还在飞，可能正在降落' if gap < 3 else '上次捕获 %.0f 分钟前，可能已落地或在覆盖盲区' % gap)]
     if arr_t and now > arr_t + timedelta(minutes=30):
         return 'landed', '已落地（按时刻）', 0, ['已过计划到达 30 分钟以上']
