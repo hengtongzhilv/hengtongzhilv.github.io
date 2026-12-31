@@ -81,12 +81,20 @@ def parse_time(s, default_year=None):
     return None
 
 
+_SNAP = None
+
+
 def snapshot():
+    """全量航班快照。同一进程内只拉一次——多会议共用，别把 OpenSky 额度打死。"""
+    global _SNAP
+    if _SNAP is not None:
+        return _SNAP
     try:
-        return json.loads(get('https://opensky-network.org/api/states/all')).get('states') or []
+        _SNAP = json.loads(get('https://opensky-network.org/api/states/all')).get('states') or []
     except Exception as e:
         print('  ! OpenSky 拉取失败：%s' % e)
-        return []
+        _SNAP = []
+    return _SNAP
 
 
 def wx(lat, lon):
