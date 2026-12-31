@@ -135,12 +135,18 @@ async function hashName(s){
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
 }
 
-// 数据实时源：本机每 10 分钟把加密数据推到 GitHub Pages，页面优先读那里（同域失败则回落本站）
+// 数据源：同域 data/（Pages 每次提交即重建，实测 1-2 分钟跟上）→ 绝对地址兜底 → 旧 Netlify 通道兜底
 const LIVE = 'https://hengtongzhilv.github.io/meeting/data/';
+const API = '/api/meeting-data?name=';
 async function getJSON(name){
-  for (const base of [LIVE, 'data/']) {
+  const urls = [
+    'data/' + name + '?t=' + Date.now(),
+    LIVE + name + '?t=' + Date.now(),
+    API + encodeURIComponent(name)
+  ];
+  for (const u of urls) {
     try {
-      const r = await fetch(base + name + '?t=' + Date.now(), {cache: 'no-store'});
+      const r = await fetch(u, {cache: 'no-store'});
       if (r.ok) return await r.json();
     } catch (e) {}
   }
