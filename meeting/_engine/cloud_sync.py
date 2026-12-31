@@ -37,7 +37,8 @@ def log(m):
     print(m, flush=True)
 
 
-MIN_INTERVAL = int(os.environ.get('MEETING_MIN_INTERVAL', '1080'))   # 秒，默认 18 分钟
+MIN_INTERVAL = int(os.environ.get('MEETING_MIN_INTERVAL', '540'))   # 秒，默认 9 分钟
+DAILY_CAP = int(os.environ.get('MEETING_DAILY_CAP', '900'))        # 每天最多抓这次数
 USAGE = None
 
 
@@ -68,9 +69,9 @@ def should_fetch(u):
         log('距上次抓取 %d 秒，未满 %d 秒，本轮跳过（省 OpenSky 额度）'
             % (gap, MIN_INTERVAL))
         return False
-    # 天花板：匿名额度 400/天，按 4 credits 一次留足余量，最多 85 次/天
-    if int(u.get('count') or 0) >= 85:
-        log('今日已抓 %d 次，接近 OpenSky 免费额度上限，本轮跳过' % u['count'])
+    # 天花板：匿名 400 credits/天、注册账号 4000/天，一次全量 4 credits
+    if int(u.get('count') or 0) >= DAILY_CAP:
+        log('今日已抓 %d 次，达到自设上限，本轮跳过' % u['count'])
         return False
     return True
 
