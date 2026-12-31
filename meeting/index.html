@@ -70,6 +70,33 @@ font-weight:600;display:flex;align-items:center;justify-content:center}
 line-height:1.95;border-top:1px dashed #e5e8ee}
 .about b{color:#1e3a5f;letter-spacing:.1em;font-size:13px;margin-right:7px}
 @media (max-width:640px){.feat{grid-template-columns:1fr}}
+/* ---- 行程卡细节 ---- */
+.kpi{flex-wrap:wrap}
+.kpi div{padding:11px 2px}
+@media (max-width:640px){.kpi>div{flex:0 0 33.333%;border-right:0;border-bottom:1px solid #f0f1f4}
+  .kpi>div:nth-child(3n){border-right:0}.kpi b{font-size:17px}.kpi span{font-size:10.5px}}
+.grp{display:flex;align-items:center;gap:8px;font-size:12px;color:#8b93a1;letter-spacing:.06em;
+margin:15px 2px 8px;font-weight:500}
+.grp::after{content:'';flex:1;height:1px;background:#e5e8ee}
+.grp b{color:#1e3a5f;font-size:12.5px}
+.row.vip{box-shadow:0 0 0 1.5px #e3c98d,0 2px 8px rgba(176,138,46,.13)}
+.vstar{color:#b08a2e;font-size:12px;margin-right:5px}
+.meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12.5px;color:#334155}
+.meta i{font-style:normal;color:#94a3b8;font-size:11.5px;margin-right:3px}
+.meta em{font-style:normal;font-weight:600;color:#0f172a}
+.pos{margin-top:7px;font-size:12.5px;color:#334155;line-height:1.55}
+.pos b{color:#0369a1;font-weight:600}
+.wxp{margin-top:4px;font-size:12px;color:#64748b}
+.prog{height:3px;background:#eef2f8;border-radius:2px;margin-top:8px;overflow:hidden}
+.prog span{display:block;height:100%;background:linear-gradient(90deg,#93b4d1,#1e3a5f)}
+.mk{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.mk button{border:1px solid #dbe1ea;background:#fff;color:#475569;border-radius:8px;
+padding:4.5px 10px;font-size:11.5px;cursor:pointer;line-height:1.4}
+.mk button.on{background:#15803d;border-color:#15803d;color:#fff}
+.mk button.rv{color:#94a3b8;border-color:#eef1f5}
+.row.done{opacity:.75;background:#fcfdfd}
+.row.done .who b{color:#64748b}
+.mkflag{font-size:11.5px;color:#15803d;background:#dcfce7;border-radius:999px;padding:2px 8px;margin-left:6px;font-weight:500}
 .hide{display:none}
 </style>
 </head>
@@ -171,15 +198,89 @@ async function decryptPayload(p, secret){
   return {key, data: JSON.parse(new TextDecoder().decode(pt))};
 }
 
-const BADGE = {flying:['在飞','#0369a1','#e0f2fe'], loop:['疑似盘旋','#b91c1c','#fee2e2'],
+const BADGE = {flying:['在飞行中','#0369a1','#e0f2fe'], loop:['疑似盘旋','#b91c1c','#fee2e2'],
   train:['在途','#6d28d9','#ede9fe'],
-  landed:['已抵达','#15803d','#dcfce7'], late_dep:['待确认','#b91c1c','#fee2e2'],
-  wait:['待出发','#475569','#f1f5f9'], unknown:['待确认','#92400e','#fef3c7'],
+  landed:['已落地','#15803d','#dcfce7'], late_dep:['请核实','#b91c1c','#fee2e2'],
+  wait:['未起飞','#475569','#f1f5f9'], unknown:['待确认','#92400e','#fef3c7'],
   na:['未填','#92400e','#fef3c7']};
+const MKS = [['venue','已到会场'],['car','已上专车'],['hotel','已入住']];
+let CURDATA = null, CURITEMS = [];
+
+/* 现场标记只存在这台设备的浏览器里，刷新不丢，换设备不同步 */
+function mkKey(name){ return 'mk_' + (PROJ ? PROJ.id : 'x') + '_' + name; }
+function getMk(name){ try { return localStorage.getItem(mkKey(name)) || ''; } catch(e){ return ''; } }
+function setMk(name, v){
+  try { if (v) localStorage.setItem(mkKey(name), v); else localStorage.removeItem(mkKey(name)); } catch(e){}
+}
+function mkLabel(v){ const m = MKS.find(x => x[0] === v); return m ? m[1] : ''; }
+
+/* "2027-01-08 06:00" → "06:00" */
+function hm(s){
+  const m = (s || '').match(/(\d{1,2}:\d{2})\s*$/);
+  return m ? m[1].padStart(5, '0') : (s || '');
+}
+/* 任意日期写法 → "01-08" */
+function mmdd(s){
+  const m = (s || '').match(/(?:\d{4}[-/])?(\d{1,2})[-/](\d{1,2})(?=\D|$)/);
+  return m ? (m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0')) : '';
+}
+
+function card(i, idx){
+  const b = BADGE[i.code] || ['—','#333','#eee'];
+  const pos = i.pos || {};
+  const mk = getMk(i.name);
+  const d = mmdd(i.day || i.dep_t);
+  const bits = [];
+  if (i.dep_t || i.arr_t) {
+    bits.push(`<span><i>起飞</i><em>${esc(hm(i.dep_t) || '—')}</em></span>`);
+    bits.push(`<span><i>${pos.eta ? '参考落地' : '预计降落'}</i><em>${esc(pos.eta || hm(i.arr_t) || '—')}</em></span>`);
+  }
+  let posLine = '';
+  if (pos.left_km != null) {
+    const p = [];
+    if (pos.left_km > 10) p.push(`距${esc(i.arr)} <b>${pos.left_km} km</b>`);
+    else p.push(`已到${esc(i.arr)}机场范围`);
+    if (pos.near && pos.left_km > 40) p.push(`近${esc(pos.near)}`);
+    if (pos.alt) p.push(`高度 ${pos.alt} m`);
+    if (pos.spd) p.push(`${pos.spd} km/h`);
+    posLine = `<div class="pos">${p.join(' · ')}</div>`;
+  } else if (i.train) {
+    posLine = `<div class="pos">列车按图定时刻推算 · 铁路不公开实时位置</div>`;
+  } else if (i.code === 'wait') {
+    posLine = `<div class="pos">尚未起飞，航班位置待出发后显示</div>`;
+  }
+  const prog = (pos.pct != null) ? `<div class="prog"><span style="width:${Math.max(2, Math.round(pos.pct * 100))}%"></span></div>` : '';
+  const wxp = i.wx ? `<div class="wxp">出发地天气 ${esc(i.wx.city)} ${esc(i.wx.txt || '—')}${i.wx.t != null ? ' ' + i.wx.t + '°C' : ''}</div>` : '';
+  const btn = MKS.map(([k, l]) =>
+    `<button class="${mk === k ? 'on' : ''}" onclick="mark(${idx},'${k}')">${l}</button>`).join('') +
+    (mk ? `<button class="rv" onclick="mark(${idx},'')">撤销</button>` : '');
+  return `<div class="row${i.lvl >= 2 ? ' warn' : ''}${i.vip ? ' vip' : ''}${mk ? ' done' : ''}">
+    <div class="l1"><span class="who">${i.vip ? '<span class="vstar">★</span>' : ''}<b>${esc(i.name)}</b>
+      <span class="fl">${esc(i.flight || '未填')}${d ? ' · ' + esc(d) : ''}</span>
+      ${mk ? `<span class="mkflag">${mkLabel(mk)}</span>` : ''}</span>
+      <span class="tag" style="color:${b[1]};background:${b[2]}">${esc(i.txt)}</span></div>
+    <div class="l2">${esc(i.dep)} → ${esc(i.arr)}</div>
+    ${bits.length ? `<div class="meta">${bits.join('')}</div>` : ''}
+    ${posLine}${prog}${wxp}
+    <div class="l3">${esc(i.detail)}</div>
+    <div class="mk">${btn}</div></div>`;
+}
+
+function mark(idx, v){
+  const it = CURITEMS[idx];
+  if (!it) return;
+  const y = window.scrollY;
+  setMk(it.name, v);
+  render(CURDATA);
+  window.scrollTo(0, y);
+}
 
 function render(data){
+  if (!data) return;
+  CURDATA = data;
+  CURITEMS = data.items || [];
   if (data.name) { $('#ttl').textContent = data.name + ' · 行程看板'; }
-  $('#sub').textContent = '航班 + 列车行程追踪 · 航班数据来自 OpenSky 全球 ADS-B 网络';
+  $('#sub').textContent = '航班 + 列车行程追踪 · 航班位置来自 OpenSky 全球 ADS-B 网络';
   let stampTxt = '生成于 ' + (data.generated || '') + ' · 每 4 分钟自动更新';
   if (data.generated) {
     const t = Date.parse(String(data.generated).replace(' ', 'T') + ':00+08:00');
@@ -189,21 +290,39 @@ function render(data){
     }
   }
   $('#stamp').innerHTML = stampTxt;
-  const its = data.items || [];
-  const flying = its.filter(i => i.code === 'flying' || i.code === 'train' || i.code === 'loop').length;
-  const landed = its.filter(i => i.code === 'landed').length;
+
+  const its = CURITEMS;
+  const st = data.stats || {};
+  const doneN = its.filter(i => getMk(i.name)).length;
+  const confirmed = st.confirmed != null ? st.confirmed
+    : its.filter(i => i.flight && i.dep !== '—' && i.arr !== '—' && (i.dep_t || i.arr_t)).length;
+  const flying = st.flying != null ? st.flying : its.filter(i => i.code === 'flying' || i.code === 'loop').length;
+  const landed = st.landed != null ? st.landed : its.filter(i => i.code === 'landed').length;
+  const waiting = st.waiting != null ? st.waiting : its.filter(i => i.code === 'wait').length;
   const alert = its.filter(i => i.lvl >= 2).length;
-  $('#kpi').innerHTML = `<div><b>${its.length}</b><span>总人数</span></div>
-    <div><b>${flying}</b><span>在路上</span></div><div><b>${landed}</b><span>已抵达</span></div>
+
+  $('#kpi').innerHTML = `
+    <div><b>${its.length}</b><span>总人数</span></div>
+    <div><b>${confirmed}</b><span>行程已确定</span></div>
+    <div><b>${flying}</b><span>在飞行中</span></div>
+    <div><b>${landed}</b><span>已落地</span></div>
+    <div><b>${waiting}</b><span>未起飞</span></div>
     <div class="r"><b>${alert}</b><span>需关注</span></div>`;
-  $('#rows').innerHTML = its.map(i => {
-    const b = BADGE[i.code] || ['—','#333','#eee'];
-    return `<div class="row${i.lvl>=2?' warn':''}">
-      <div class="l1"><span class="who"><b>${esc(i.name)}</b><span class="fl">${esc(i.flight)}</span></span>
-      <span class="tag" style="color:${b[1]};background:${b[2]}">${esc(i.txt)}</span></div>
-      <div class="l2">${esc(i.dep)} → ${esc(i.arr)}</div>
-      <div class="l3">${esc(i.detail)}</div></div>`;
-  }).join('');
+
+  const isDone = i => !!getMk(i.name);
+  const groups = [
+    ['重点嘉宾', its.filter(i => i.vip && !isDone(i))],
+    ['异常航班', its.filter(i => !i.vip && !isDone(i) && i.lvl >= 2)],
+    ['正在路上', its.filter(i => !i.vip && !isDone(i) && i.lvl < 2)],
+    ['已接到 ' + doneN + ' 人', its.filter(i => isDone(i))],
+  ];
+  let html = '';
+  groups.forEach(([t, arr]) => {
+    if (!arr.length) return;
+    html += `<div class="grp"><b>${t}</b><span>${arr.length}</span></div>`;
+    arr.forEach(i => { html += card(i, its.indexOf(i)); });
+  });
+  $('#rows').innerHTML = html;
   $('#home').classList.add('hide');
   $('#detail').classList.remove('hide');
 }
