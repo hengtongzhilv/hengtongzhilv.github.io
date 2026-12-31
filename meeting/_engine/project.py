@@ -20,6 +20,7 @@ import glob
 import json
 import os
 import sys
+import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
@@ -83,15 +84,57 @@ def parse_time(s, default_year=None):
 
 _SNAP = None
 
+# OpenSky 从 2026-03 起只支持 OAuth2 client credentials（不再支持账号密码）。
+# 不配 client_id/secret 就走匿名（额度小、按 IP 分桶）；配了就自动带上 Bearer。
+OSKY_ID = (os.environ.get('OPENSKY_CLIENT_ID') or '').strip()
+OSKY_SECRET = (os.environ.get('OPENSKY_CLIENT_SECRET') or '').strip()
+OSKY_TOKEN_URL = ('https://auth.opensky-network.org/auth/realms/opensky-network'
+                  '/protocol/openid-connect/token')
+_OSKY = {'token': None, 'exp': 0.0}
+
+
+def osky_token():
+    """取/复用 OAuth2 access_token；没配凭证就返回 None。"""
+    if not (OSKY_ID and OSKY_SECRET):
+        return None
+    now = time.time()
+    if _OSKY['token'] and now < _OSKY['exp'] - 30:
+        return _OSKY['token']
+    body = urllib.parse.urlencode({
+        'grant_type': 'client_credentials',
+        'client_id': OSKY_ID,
+        'client_secret': OSKY_SECRET,
+    }).encode()
+    hdr = {'Content-Type': 'application/x-www-form-urlencoded'}
+    hdr.update(UA)
+    req = urllib.request.Request(OSKY_TOKEN_URL, data=body, headers=hdr)
+    with urllib.request.urlopen(req, timeout=20) as r:
+        j = json.loads(r.read().decode('utf-8'))
+    _OSKY['token'] = j['access_token']
+    _OSKY['exp'] = now + float(j.get('expires_in') or 1800)
+    return _OSKY['token']
+
 
 def snapshot():
     """全量航班快照。同一进程内只拉一次——多会议共用，别把 OpenSky 额度打死。"""
     global _SNAP
     if _SNAP is not None:
         return _SNAP
+    hdr = dict(UA)
     try:
-        _SNAP = json.loads(get('https://opensky-network.org/api/states/all')).get('states') or []
-    except Exception as e:
+        tok = osky_token()
+        if tok:
+            hdr['Authorization'] = 'Bearer ' + tok
+    except Exception as e:  # noqa: BLE001
+        print('  ! OpenSky 取 token 失败，本次走匿名：%s' % e)
+    try:
+        req = urllib.request.Request('https://opensky-network.org/api/states/all', headers=hdr)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            rem = r.headers.get('X-Rate-Limit-Remaining')
+            _SNAP = json.loads(r.read().decode('utf-8')).get('states') or []
+            if rem is not None:
+                print('  OpenSky 剩余额度：%s' % rem)
+    except Exception as e:  # noqa: BLE001
         print('  ! OpenSky 拉取失败：%s' % e)
         _SNAP = []
     return _SNAP
