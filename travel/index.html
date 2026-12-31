@@ -106,7 +106,7 @@ font-size:15px;font-weight:700;background:#22a06b;color:#fff}
   </div>
 
   <div class="sec">
-    <div class="sh">出行信息<small id="ixn"></small></div>
+    <div class="sh">出行信息</div>
     <div class="flow">
       <div class="pt"><div class="c" id="fromc">—</div><div class="s" id="froms">出发地</div></div>
       <div class="arw"><span>飞行</span></div>
@@ -156,6 +156,26 @@ font-size:15px;font-weight:700;background:#22a06b;color:#fff}
 
 <script>
 (function(){
+  var PINYIN = {东京:'TYO',大阪:'OSA',首尔:'SEL',釜山:'PUS',新加坡:'SIN',曼谷:'BKK',吉隆坡:'KUL',雅加达:'CGK',
+    马尼拉:'MNL',河内:'HAN',胡志明:'SGN',迪拜:'DXB',阿布扎比:'AUH',多哈:'DOH',利雅得:'RUH',伊斯坦布尔:'IST',
+    莫斯科:'MOW',圣彼得堡:'LED',伦敦:'LON',巴黎:'PAR',法兰克福:'FRA',慕尼黑:'MUC',柏林:'BER',阿姆斯特丹:'AMS',
+    米兰:'MIL',罗马:'ROM',马德里:'MAD',巴塞罗那:'BCN',苏黎世:'ZRH',维也纳:'VIE',布鲁塞尔:'BRU',哥本哈根:'CPH',
+    斯德哥尔摩:'STO',赫尔辛基:'HEL',奥斯陆:'OSL',里斯本:'LIS',雅典:'ATH',纽约:'NYC',洛杉矶:'LAX',旧金山:'SFO',
+    芝加哥:'CHI',西雅图:'SEA',波士顿:'BOS',华盛顿:'WAS',拉斯维加斯:'LAS',迈阿密:'MIA',温哥华:'YVR',多伦多:'YTO',
+    悉尼:'SYD',墨尔本:'MEL',奥克兰:'AKL',开罗:'CAI',约翰内斯堡:'JNB',内罗毕:'NBO',圣保罗:'SAO',墨西哥城:'MEX',
+    圣地亚哥:'SCL',利马:'LIM',布宜诺斯艾利斯:'BUE',香港:'HKG',澳门:'MFM',台北:'TPE',北京:'BJS',上海:'SHA',
+    广州:'CAN',深圳:'SZX',成都:'CTU',杭州:'HGH',西安:'SIA',重庆:'CKG',南京:'NKG',天津:'TSN',青岛:'TAO',
+    名古屋:'NGO',福冈:'FUK',札幌:'CTS',清迈:'CNX',普吉:'HKT',金边:'PNH',仰光:'RGN',新德里:'DEL',孟买:'BOM',
+    特拉维夫:'TLV',华沙:'WAW',休斯顿:'HOU',拉各斯:'LOS',卡萨布兰卡:'CAS',武汉:'WUH',厦门:'XMN',昆明:'KMG',乌鲁木齐:'URC'};
+
+  var CURCN = {jpy:'日元', eur:'欧元', usd:'美元', aed:'迪拉姆', sgd:'新加坡元', krw:'韩元', gbp:'英镑', hkd:'港币',
+    thb:'泰铢', myr:'林吉特', aud:'澳元', cad:'加元', chf:'瑞郎', rub:'卢布', try:'里拉', sar:'里亚尔', qar:'里亚尔',
+    inr:'卢比', vnd:'越南盾', idr:'印尼盾', php:'比索', twd:'新台币', mop:'澳门元', sek:'瑞典克朗', nok:'挪威克朗',
+    pln:'兹罗提', mxn:'比索', brl:'雷亚尔', ars:'比索', nzd:'新西兰元', egp:'埃及镑', zar:'兰特', kes:'先令',
+    ngn:'奈拉', mmk:'缅币', khr:'瑞尔', mad:'迪拉姆', ils:'谢克尔'};
+
+  var ALIAS = {'美国':['美国','赴美','在美'],'中国香港':['香港'],'中国澳门':['澳门'],'中国台湾':['台湾'],'英国':['英国']};
+
   var P = new URLSearchParams(location.search);
   function g(k, d){ var v = P.get(k); return (v && v.trim()) ? v.trim() : (d || ''); }
   var cust = g('n', '贵宾'), city = g('c', ''), dep = g('d', ''), fltNo = g('f', ''), from = g('from', '');
@@ -171,15 +191,24 @@ font-size:15px;font-weight:700;background:#22a06b;color:#fff}
   document.getElementById('city').textContent = city || '出行提示';
   document.getElementById('tagn').textContent = cust + ' 收';
   if (dep) {
-    var dd = dep.replace(/[年月]/g, '-').replace(/[日号]/g, '').replace(/\//g, '-');
-    document.getElementById('tagd').textContent = '出发日期 ' + dd.replace(/-$/, '');
+    var dd0 = dep.replace(/[年月]/g, '-').replace(/[日号]/g, '').replace(/\//g, '-').replace(/-+$/, '');
+    document.getElementById('tagd').textContent = '出发日期 ' + dd0;
   }
 
+  document.getElementById('flt').innerHTML = fltNo
+    ? ('航班号 <b>' + fltNo + '</b>　请按航司实际起降时间为准')
+    : '航班号待确认';
+
+  var fromC = document.getElementById('fromc'), fromS = document.getElementById('froms'),
+      toC = document.getElementById('toc'), toS = document.getElementById('tos');
+  if (from) { fromC.textContent = (PINYIN[from] || from.slice(0, 3)).toUpperCase(); fromS.textContent = from; }
+  else { fromC.textContent = 'SHA'; fromS.textContent = '上海'; }
+  toC.textContent = city ? (PINYIN[city] || '—') : '—';
+  toS.textContent = city || '目的地';
+
   var DATA = null, ADVL = null;
-  var ALIAS = {'美国':['美国','赴美','在美'],'中国香港':['香港'],'中国澳门':['澳门'],'中国台湾':['台湾'],'俄罗斯':['俄罗斯'],'英国':['英国']};
 
   function paint(info){
-    if (!info) return;
     document.getElementById('cityen').textContent = (info.en || '') + (info.country ? ' · ' + info.country : '');
     document.getElementById('police').textContent = info.police || '—';
     loadWeather(info); loadRate(info.cur);
@@ -208,7 +237,8 @@ font-size:15px;font-weight:700;background:#22a06b;color:#fff}
         if (city.length >= 2 && a.t.indexOf(city) >= 0) hits.push(a);
       });
     }
-    var strip = document.getElementById('strip'), st = document.getElementById('st'), sl = document.getElementById('sl'), sico = document.getElementById('sico');
+    var strip = document.getElementById('strip'), st = document.getElementById('st'),
+        sl = document.getElementById('sl'), sico = document.getElementById('sico');
     var span = (list && list.range) || '';
     if (hits.length) {
       strip.className = 'strip warn'; sico.textContent = '!';
@@ -221,7 +251,9 @@ font-size:15px;font-weight:700;background:#22a06b;color:#fff}
       sl.textContent = span ? ('已核查中国领事服务网 ' + span + ' 共 ' + items.length + ' 条官方提醒。') : '已核查中国领事服务网官方提醒。';
     }
   }
-  fetch('data/adv.json').then(function(r){ return r.json(); }).then(function(list){ ADVL = list; applyAdv(list); }).catch(function(){});
+
+  fetch('data/adv.json').then(function(r){ return r.json(); })
+    .then(function(list){ ADVL = list; applyAdv(list); }).catch(function(){});
 
   function icon(code){
     var s = '<svg viewBox="0 0 40 34" fill="none" stroke="#5d6b7a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">';
@@ -233,7 +265,15 @@ font-size:15px;font-weight:700;background:#22a06b;color:#fff}
     if (code >= 95) return s + '<path d="M8 21h20a5.5 5.5 0 0 0 0-11 7 7 0 0 0-13.2-1.6A5.2 5.2 0 0 0 8 21z" fill="#eef1f6"/><path d="M21 23l-5 7h6l-3 6" stroke="#f0a02b"/></svg>';
     return s + '<path d="M8 24h20a5.5 5.5 0 0 0 0-11 7 7 0 0 0-13.2-1.6A5.2 5.2 0 0 0 8 24z" fill="#eef1f6"/></svg>';
   }
-  function rays(){ var r='',i,a; for(i=0;i<8;i++){a=i*Math.PI/4; r+='<path d="M'+(20+Math.cos(a)*9.5).toFixed(1)+' '+(17+Math.sin(a)*9.5).toFixed(1)+'L'+(20+Math.cos(a)*12.5).toFixed(1)+' '+(17+Math.sin(a)*12.5).toFixed(1)+'"/>';} return r; }
+  function rays(){
+    var r = '', i, a;
+    for (i = 0; i < 8; i++) {
+      a = i * Math.PI / 4;
+      r += '<path d="M' + (20 + Math.cos(a) * 9.5).toFixed(1) + ' ' + (17 + Math.sin(a) * 9.5).toFixed(1) +
+           'L' + (20 + Math.cos(a) * 12.5).toFixed(1) + ' ' + (17 + Math.sin(a) * 12.5).toFixed(1) + '"/>';
+    }
+    return r;
+  }
 
   function loadWeather(info){
     var row = document.getElementById('wxrow');
@@ -241,16 +281,18 @@ font-size:15px;font-weight:700;background:#22a06b;color:#fff}
       row.innerHTML = '<div class="wxc" style="grid-column:1/-1">未收录该城市天气，出行前请再查一次</div>';
       return;
     }
-    if (!DATA) return;
     var start = null, dd = todayISO();
     if (dep) {
       var n = dep.replace(/[年月]/g, '-').replace(/[日号]/g, '').replace(/\//g, '-').replace(/-+$/, '');
-      if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(n)) { var p = n.split('-'); start = p[0] + '-' + ('0'+p[1]).slice(-2) + '-' + ('0'+p[2]).slice(-2); }
+      if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(n)) {
+        var p = n.split('-');
+        start = p[0] + '-' + ('0' + p[1]).slice(-2) + '-' + ('0' + p[2]).slice(-2);
+      }
     }
-    var lim = addDays(dd, 15), isFallback = false, q;
+    var lim = addDays(dd, 15), isFallback = false;
     if (start && start > lim) { isFallback = true; start = null; }
-    q = 'https://api.open-meteo.com/v1/forecast?latitude=' + info.lat + '&longitude=' + info.lon +
-        '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto';
+    var q = 'https://api.open-meteo.com/v1/forecast?latitude=' + info.lat + '&longitude=' + info.lon +
+            '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto';
     if (start) q += '&start_date=' + start + '&end_date=' + (addDays(start, 6) > lim ? lim : addDays(start, 6));
     else q += '&forecast_days=7';
     fetch(q).then(function(r){ return r.json(); }).then(function(j){
@@ -258,25 +300,25 @@ font-size:15px;font-weight:700;background:#22a06b;color:#fff}
       for (var i = 0; i < times.length && i < 7; i++) {
         var tmax = Math.round(d.temperature_2m_max[i]), tmin = Math.round(d.temperature_2m_min[i]);
         var pop = d.precipitation_probability_max ? d.precipitation_probability_max[i] : null;
-        cells += '<div class="wxc"><div class="wxd">' + times[i].slice(5) + '</div><div class="wxi">' + icon(d.weather_code[i]) +
-                 '</div><div class="wxt">' + tmax + '°<span>' + tmin + '°</span></div><div class="wxp">' +
+        cells += '<div class="wxc"><div class="wxd">' + times[i].slice(5) + '</div><div class="wxi">' +
+                 icon(d.weather_code[i]) + '</div><div class="wxt">' + tmax + '°<span>' + tmin +
+                 '°</span></div><div class="wxp">' +
                  (typeof pop === 'number' ? '降水 ' + pop + '%' : '&nbsp;') + '</div></div>';
       }
       row.innerHTML = cells;
       document.getElementById('wxh').innerHTML = (isFallback ? '近期天气参考' : '未来 ' + times.length + ' 天天气') +
         '<small>' + (isFallback ? '出发前 3 天再更新' : (start ? '（' + start + ' 起）' : '')) + '</small>';
-      if (isFallback) document.getElementById('wnote').textContent = '出行日期超出 16 天预报范围，以上为该地近期天气参考，出发前 3 天请再确认一次。';
+      if (isFallback) document.getElementById('wnote').textContent =
+        '出行日期超出 16 天预报范围，以上为该地近期天气参考，出发前 3 天请再确认一次。';
       if (j.utc_offset_seconds !== undefined) {
         var off = Math.round(j.utc_offset_seconds / 3600) - 8;
-        document.getElementById('tz').textContent = off === 0 ? '与北京时间相同' : ('比北京' + (off > 0 ? '快 ' + off : '慢 ' + (-off)) + ' 小时');
+        document.getElementById('tz').textContent = off === 0 ? '与北京时间相同'
+          : ('比北京' + (off > 0 ? '快 ' + off : '慢 ' + (-off)) + ' 小时');
       }
-    }).catch(function(){ row.innerHTML = '<div class="wxc" style="grid-column:1/-1">天气暂时取不到，出行前请再查一次</div>'; });
+    }).catch(function(){
+      row.innerHTML = '<div class="wxc" style="grid-column:1/-1">天气暂时取不到，出行前请再查一次</div>';
+    });
   }
-
-  var CURCN = {jpy:'日元', eur:'欧元', usd:'美元', aed:'迪拉姆', sgd:'新加坡元', krw:'韩元', gbp:'英镑', hkd:'港币',
-    thb:'泰铢', myr:'林吉特', aud:'澳元', cad:'加元', chf:'瑞郎', rub:'卢布', try:'里拉', sar:'里亚尔', qar:'里亚尔',
-    inr:'卢比', vnd:'越南盾', idr:'印尼盾', php:'比索', twd:'新台币', mop:'澳门元', sek:'瑞典克朗', nok:'挪威克朗',
-    pln:'兹罗提', mxn:'比索', brl:'雷亚尔', ars:'比索', nzd:'新西兰元', egp:'埃及镑', zar:'兰特', kes:'先令', ngn:'奈拉', mmk:'缅币', khr:'瑞尔', mad:'迪拉姆', ils:'谢克尔'};
 
   function loadRate(cur){
     if (!cur) return;
@@ -291,37 +333,27 @@ font-size:15px;font-weight:700;background:#22a06b;color:#fff}
       }).catch(function(){});
   }
 
-  document.getElementById('flt').innerHTML = fltNo ? ('航班号 <b>' + fltNo + '</b>　请按航司实际起降时间为准') : '航班号待确认';
-
-  var fromC = document.getElementById('fromc'), fromS = document.getElementById('froms'),
-      toC = document.getElementById('toc'), toS = document.getElementById('tos');
-  if (from) { fromC.textContent = (PINYIN[from] || from.slice(0, 3)).toUpperCase(); fromS.textContent = from; }
-  else { fromC.textContent = 'SHA'; fromS.textContent = '上海'; }
-  toC.textContent = city ? (PINYIN[city] || '—') : '—';
-  toS.textContent = city || '目的地';
-
-  var PINYIN = {东京:'TYO',大阪:'OSA',首尔:'SEL',釜山:'PUS',新加坡:'SIN',曼谷:'BKK',吉隆坡:'KUL',雅加达:'CGK',
-    马尼拉:'MNL',河内:'HAN',胡志明:'SGN',迪拜:'DXB',阿布扎比:'AUH',多哈:'DOH',利雅得:'RUH',伊斯坦布尔:'IST',
-    莫斯科:'MOW',圣彼得堡:'LED',伦敦:'LON',巴黎:'PAR',法兰克福:'FRA',慕尼黑:'MUC',柏林:'BER',阿姆斯特丹:'AMS',
-    米兰:'MIL',罗马:'ROM',马德里:'MAD',巴塞罗那:'BCN',苏黎世:'ZRH',维也纳:'VIE',布鲁塞尔:'BRU',哥本哈根:'CPH',
-    斯德哥尔摩:'STO',赫尔辛基:'HEL',奥斯陆:'OSL',里斯本:'LIS',雅典:'ATH',纽约:'NYC',洛杉矶:'LAX',旧金山:'SFO',
-    芝加哥:'CHI',西雅图:'SEA',波士顿:'BOS',华盛顿:'WAS',拉斯维加斯:'LAS',迈阿密:'MIA',温哥华:'YVR',多伦多:'YTO',
-    悉尼:'SYD',墨尔本:'MEL',奥克兰:'AKL',开罗:'CAI',约翰内斯堡:'JNB',内罗毕:'NBO',圣保罗:'SAO',墨西哥城:'MEX',
-    圣地亚哥:'SCL',利马:'LIM',布宜诺斯艾利斯:'BUE',香港:'HKG',澳门:'MFM',台北:'TPE',北京:'BJS',上海:'SHA',
-    广州:'CAN',深圳:'SZX',成都:'CTU',杭州:'HGH',西安:'SIA',重庆:'CKG',南京:'NKG',天津:'TSN',青岛:'TAO',
-    名古屋:'NGO',福冈:'FUK',札幌:'CTS',清迈:'CNX',普吉:'HKT',金边:'PNH',仰光:'RGN',新德里:'DEL',孟买:'BOM',
-    特拉维夫:'TLV',华沙:'WAW',休斯顿:'HOU',拉各斯:'LOS',卡萨布兰卡:'CAS',武汉:'WUH',厦门:'XMN',昆明:'KMG',乌鲁木齐:'URC'};
-
   document.getElementById('btncopy').onclick = function(){
-    var txt = cust + ' 的出行提示\n目的地：' + (city || '—') + '\n出发日期：' + (dep || '—') + '\n航班号：' + (fltNo || '—') + '\n' + location.href;
+    var txt = cust + ' 的出行提示\n目的地：' + (city || '—') + '\n出发日期：' + (dep || '—') +
+              '\n航班号：' + (fltNo || '—') + '\n' + location.href;
     function done(){ alert('已复制，可直接粘贴发送'); }
     if (navigator.clipboard) navigator.clipboard.writeText(txt).then(done, function(){});
-    else { var i = document.createElement('textarea'); i.value = txt; document.body.appendChild(i); i.select(); document.execCommand('copy'); done(); }
+    else {
+      var i = document.createElement('textarea');
+      i.value = txt; document.body.appendChild(i); i.select();
+      document.execCommand('copy'); done();
+    }
   };
 
-  function todayISO(){ var t = new Date(); return t.getFullYear() + '-' + ('0'+(t.getMonth()+1)).slice(-2) + '-' + ('0'+t.getDate()).slice(-2); }
-  function addDays(iso, n){ var p = iso.split('-'); var t = new Date(+p[0], +p[1]-1, +p[2]); t.setDate(t.getDate()+n);
-    return t.getFullYear() + '-' + ('0'+(t.getMonth()+1)).slice(-2) + '-' + ('0'+t.getDate()).slice(-2); }
+  function todayISO(){
+    var t = new Date();
+    return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2);
+  }
+  function addDays(iso, n){
+    var p = iso.split('-'), t = new Date(+p[0], +p[1] - 1, +p[2]);
+    t.setDate(t.getDate() + n);
+    return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2);
+  }
 })();
 </script>
 </body>
