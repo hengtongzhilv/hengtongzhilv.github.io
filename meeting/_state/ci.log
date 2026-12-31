@@ -1,0 +1,11 @@
+Traceback (most recent call last):
+  File "/home/runner/work/hengtongzhilv.github.io/hengtongzhilv.github.io/meeting/_engine/cloud_sync.py", line 158, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/runner/work/hengtongzhilv.github.io/hengtongzhilv.github.io/meeting/_engine/cloud_sync.py", line 98, in main
+    files = decrypt_vault(pw)
+            ^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/hengtongzhilv.github.io/hengtongzhilv.github.io/meeting/_engine/cloud_sync.py", line 84, in decrypt_vault
+    raw = AESGCM(key).decrypt(base64.b64decode(blob['nonce']),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cryptography.exceptions.InvalidTag
