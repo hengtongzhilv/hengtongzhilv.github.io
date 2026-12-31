@@ -91,7 +91,7 @@ line-height:1.95;border-top:1px dashed #e5e8ee}
     <div id="intro">
       <div class="feat">
         <div><div class="h"><span class="ic">✈️</span><b>实时位置</b></div>
-          <span class="ds">在飞航班的高度、地速、距目的地、推算落地时间，每 5 分钟刷新一次。</span></div>
+          <span class="ds">航班的高度、地速、距目的地、推算落地时间；列车按计划时刻推算进度。每 5 分钟刷新一次。</span></div>
         <div><div class="h"><span class="ic">⏰</span><b>延误与天气</b></div>
           <span class="ds">起飞延误、长时间无信号、出发城市降雨，该关注的自动置顶并标红。</span></div>
         <div><div class="h"><span class="ic">🔐</span><b>只有你能进</b></div>
@@ -172,20 +172,21 @@ async function decryptPayload(p, secret){
 }
 
 const BADGE = {flying:['在飞','#0369a1','#e0f2fe'], loop:['疑似盘旋','#b91c1c','#fee2e2'],
-  landed:['已落地','#15803d','#dcfce7'], late_dep:['延误','#b91c1c','#fee2e2'],
-  wait:['待起飞','#475569','#f1f5f9'], unknown:['待确认','#92400e','#fef3c7'],
+  train:['在途','#6d28d9','#ede9fe'],
+  landed:['已抵达','#15803d','#dcfce7'], late_dep:['待确认','#b91c1c','#fee2e2'],
+  wait:['待出发','#475569','#f1f5f9'], unknown:['待确认','#92400e','#fef3c7'],
   na:['未填','#92400e','#fef3c7']};
 
 function render(data){
   if (data.name) { $('#ttl').textContent = data.name + ' · 行程看板'; }
-  $('#sub').textContent = '实时航班追踪 · 数据来自 OpenSky 全球 ADS-B 网络';
+  $('#sub').textContent = '航班 + 列车行程追踪 · 航班数据来自 OpenSky 全球 ADS-B 网络';
   $('#stamp').textContent = '生成于 ' + (data.generated || '') + ' · 每 5 分钟自动更新';
   const its = data.items || [];
-  const flying = its.filter(i => i.code === 'flying').length;
+  const flying = its.filter(i => i.code === 'flying' || i.code === 'train' || i.code === 'loop').length;
   const landed = its.filter(i => i.code === 'landed').length;
   const alert = its.filter(i => i.lvl >= 2).length;
   $('#kpi').innerHTML = `<div><b>${its.length}</b><span>总人数</span></div>
-    <div><b>${flying}</b><span>在飞</span></div><div><b>${landed}</b><span>已落地</span></div>
+    <div><b>${flying}</b><span>在路上</span></div><div><b>${landed}</b><span>已抵达</span></div>
     <div class="r"><b>${alert}</b><span>需关注</span></div>`;
   $('#rows').innerHTML = its.map(i => {
     const b = BADGE[i.code] || ['—','#333','#eee'];
