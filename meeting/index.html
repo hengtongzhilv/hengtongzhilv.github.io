@@ -180,7 +180,15 @@ const BADGE = {flying:['在飞','#0369a1','#e0f2fe'], loop:['疑似盘旋','#b91
 function render(data){
   if (data.name) { $('#ttl').textContent = data.name + ' · 行程看板'; }
   $('#sub').textContent = '航班 + 列车行程追踪 · 航班数据来自 OpenSky 全球 ADS-B 网络';
-  $('#stamp').textContent = '生成于 ' + (data.generated || '') + ' · 每 5 分钟自动更新';
+  let stampTxt = '生成于 ' + (data.generated || '') + ' · 每 4 分钟自动更新';
+  if (data.generated) {
+    const t = Date.parse(String(data.generated).replace(' ', 'T') + ':00+08:00');
+    if (!isNaN(t)) {
+      const lag = Math.round((Date.now() - t) / 60000);
+      if (lag > 12) stampTxt += ' · <span style="color:#b91c1c;font-weight:600">已 ' + lag + ' 分钟未更新，数据可能滞后</span>';
+    }
+  }
+  $('#stamp').innerHTML = stampTxt;
   const its = data.items || [];
   const flying = its.filter(i => i.code === 'flying' || i.code === 'train' || i.code === 'loop').length;
   const landed = its.filter(i => i.code === 'landed').length;
