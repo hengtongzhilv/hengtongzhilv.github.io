@@ -11,19 +11,25 @@ body{margin:0;background:#f6f7f9;color:#111;font:15px/1.6 -apple-system,"PingFan
 .hd h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.5px}
 .hd .sub{opacity:.6;font-size:12px;margin-top:6px}
 .wrap{max-width:760px;margin:0 auto;padding:18px 16px 40px}
-.search{position:relative;margin-top:-32px}
-.search input{width:100%;padding:15px 16px;border:0;border-radius:14px;font-size:15px;
+.search{position:relative;margin-top:-32px;display:flex;gap:8px}
+.search input{flex:1;min-width:0;padding:15px 16px;border:0;border-radius:14px;font-size:15px;
 box-shadow:0 6px 24px rgba(15,23,42,.14);outline:none}
 .search input::placeholder{color:#a8b0be}
-.sec{font-size:12px;color:#8b93a1;margin:22px 2px 8px;letter-spacing:.5px}
-.item{background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:9px;cursor:pointer;
-box-shadow:0 1px 2px rgba(16,24,40,.05);display:flex;justify-content:space-between;
-align-items:center;gap:12px;transition:.15s}
-.item:hover{box-shadow:0 3px 12px rgba(16,24,40,.10);transform:translateY(-1px)}
-.item .nm{font-size:15px;font-weight:600}
-.item .meta{font-size:12px;color:#8b93a1;margin-top:2px}
-.item .go{color:#94a3b8;font-size:18px;flex:none}
-.empty{text-align:center;color:#a8b0be;font-size:13px;padding:36px 0}
+.search button{flex:none;padding:0 20px;border:0;border-radius:14px;background:#1e3a5f;color:#fff;
+font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 6px 24px rgba(15,23,42,.14)}
+.hint{color:#8b93a1;font-size:12px;margin:14px 4px 0;line-height:1.7}
+.card{background:#fff;border-radius:16px;padding:20px 18px;box-shadow:0 6px 26px rgba(15,23,42,.10);margin-top:18px}
+.card h2{font-size:16px;margin:0 0 4px}
+.card p{color:#8b93a1;font-size:12.5px;margin:0 0 14px}
+.card .nm{font-size:15px;font-weight:600;color:#111;margin-bottom:14px;word-break:break-all}
+.card input{width:100%;padding:13px 14px;border:1px solid #e3e7ee;border-radius:10px;
+font-size:17px;letter-spacing:3px;text-align:center;outline:none;text-transform:uppercase}
+.card input:focus{border-color:#1e3a5f}
+.card button{width:100%;margin-top:11px;padding:13px;border:0;border-radius:10px;
+background:#1e3a5f;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+.card button:disabled{opacity:.55;cursor:default}
+.err{color:#b91c1c;font-size:12.5px;margin-top:10px;min-height:16px;text-align:center}
+.ok{color:#15803d}
 .kpi{display:flex;background:#fff;border-bottom:1px solid #e8eaee}
 .kpi div{flex:1;min-width:0;text-align:center;padding:12px 2px;border-right:1px solid #f0f1f4}
 .kpi div:last-child{border:0}.kpi b{display:block;font-size:19px;font-weight:600}
@@ -37,20 +43,10 @@ box-shadow:0 1px 2px rgba(16,24,40,.05);overflow:hidden}
 .l2{color:#334155;font-size:13px;margin-top:3px}
 .tag{flex:none;font-size:12px;padding:3px 9px;border-radius:999px;white-space:nowrap;font-weight:500}
 .l3{color:#8b93a1;font-size:12px;border-top:1px dashed #f0f1f4;padding-top:7px;margin-top:8px;line-height:1.55;word-break:break-word}
-.lock{background:#fff;border-radius:16px;padding:22px 18px;box-shadow:0 6px 26px rgba(15,23,42,.10);margin-top:18px}
-.lock h2{font-size:16px;margin:0 0 4px}
-.lock p{color:#8b93a1;font-size:12.5px;margin:0 0 16px}
-.lock input{width:100%;padding:13px 14px;border:1px solid #e3e7ee;border-radius:10px;
-font-size:17px;letter-spacing:5px;text-align:center;outline:none}
-.lock input:focus{border-color:#1e3a5f}
-.lock button{width:100%;margin-top:11px;padding:13px;border:0;border-radius:10px;
-background:#1e3a5f;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
-.lock button:disabled{opacity:.55;cursor:default}
-.err{color:#b91c1c;font-size:12.5px;margin-top:10px;min-height:16px;text-align:center}
 .bar{display:flex;justify-content:space-between;align-items:center;color:#8b93a1;
 font-size:11.5px;padding:0 4px 10px}
 .bar a{color:#1e3a5f;cursor:pointer;text-decoration:none}
-.ft{text-align:center;color:#a8b0be;font-size:11px;padding:14px 0 26px}
+.ft{text-align:center;color:#a8b0be;font-size:11px;padding:16px 0 26px}
 .hide{display:none}
 </style>
 </head>
@@ -60,34 +56,24 @@ font-size:11.5px;padding:0 4px 10px}
   <div class="sub" id="sub">实时航班追踪 · 数据来自 OpenSky 全球 ADS-B 网络</div>
 </div>
 
-<!-- 搜索页 -->
 <div id="home">
   <div class="wrap">
-    <div class="search"><input id="q" placeholder="输入会议名称，如：华北医学会年会" autocomplete="off"></div>
-    <div class="sec" id="secTxt">进行中的会议</div>
-    <div id="list"></div>
-    <div class="ft">没有找到？请联系您的差旅顾问获取会议入口</div>
+    <div class="search">
+      <input id="q" placeholder="输入会议完整名称" autocomplete="off">
+      <button id="find">查找</button>
+    </div>
+    <div class="hint">会议名称不公开，需输入主办方全称（含年份、场次，如「2027 华北医学会年会」）。<br>名称匹配后，请输入差旅顾问提供的 8 位访问密钥。</div>
+    <div id="result"></div>
+    <div class="ft">入口由您的差旅顾问提供 · 有疑问请直接联系</div>
   </div>
 </div>
 
-<!-- 详情页 -->
 <div id="detail" class="hide">
   <div class="kpi" id="kpi"></div>
   <div class="wrap">
     <div class="bar"><span id="stamp"></span><a id="reload">立即刷新</a></div>
     <div id="rows"></div>
-  </div>
-</div>
-<div id="lock" class="hide">
-  <div class="wrap">
-    <div class="lock">
-      <h2 id="lkName">会议</h2>
-      <p>请输入 8 位访问密钥（由您的差旅顾问提供）</p>
-      <input id="pw" inputmode="numeric" maxlength="12" placeholder="••••••••" autocomplete="off">
-      <button id="go">进入</button>
-      <div class="err" id="err"></div>
-    </div>
-    <div class="ft"><a id="back" style="color:#1e3a5f;cursor:pointer">← 返回会议列表</a></div>
+    <div class="ft"><a id="exit" style="color:#1e3a5f;cursor:pointer">← 退出并返回</a></div>
   </div>
 </div>
 
@@ -95,7 +81,14 @@ font-size:11.5px;padding:0 4px 10px}
 const $ = s => document.querySelector(s);
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const enc = new TextEncoder();
-let IDX = null, CUR = null, KEY = null, TIMER = null;
+let IDX = null, PROJ = null, KEY = null, TIMER = null, NAME = '';
+
+const esc = s => (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm = s => (s || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+async function hashName(s){
+  const d = await crypto.subtle.digest('SHA-256', enc.encode(norm(s)));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
+}
 
 async function loadIndex(){
   if (IDX) return IDX;
@@ -103,17 +96,6 @@ async function loadIndex(){
   IDX = await r.json();
   return IDX;
 }
-function renderList(kw){
-  const box = $('#list');
-  const list = (IDX.projects || []).filter(p => !kw || (p.name || '').toLowerCase().includes(kw.toLowerCase()));
-  if (!list.length){ box.innerHTML = '<div class="empty">没有匹配的会议</div>'; return; }
-  box.innerHTML = list.map(p => `<div class="item" data-id="${p.id}">
-     <div><div class="nm">${esc(p.name)}</div>
-     <div class="meta">${esc(p.tag || '')}${p.tag ? ' · ' : ''}更新 ${esc(p.updated || '')}</div></div>
-     <div class="go">›</div></div>`).join('');
-  box.querySelectorAll('.item').forEach(el => el.onclick = () => location.hash = '#/p/' + el.dataset.id);
-}
-const esc = s => (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 async function deriveKey(secret, saltB64, iter){
   const base = await crypto.subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveKey']);
@@ -153,64 +135,85 @@ function render(data){
       <div class="l2">${esc(i.dep)} → ${esc(i.arr)}</div>
       <div class="l3">${esc(i.detail)}</div></div>`;
   }).join('');
+  $('#home').classList.add('hide');
+  $('#detail').classList.remove('hide');
 }
 
-async function route(){
-  const m = location.hash.match(/^#\/p\/(.+)$/);
-  $('#home').classList.toggle('hide', !!m);
-  $('#detail').classList.toggle('hide', !m || !KEY);
-  $('#lock').classList.toggle('hide', !m || !!KEY);
-  if (TIMER) { clearInterval(TIMER); TIMER = null; }
-  if (!m) {
-    $('#ttl').textContent = '会议行程看板';
-    $('#sub').textContent = '实时航班追踪 · 数据来自 OpenSky 全球 ADS-B 网络';
-    await loadIndex(); renderList($('#q').value.trim());
-    return;
-  }
-  await loadIndex();
-  CUR = (IDX.projects || []).find(p => p.id === m[1]);
-  if (!CUR) { location.hash = ''; return; }
-  if (!KEY) { try { KEY = sessionStorage.getItem('k_' + CUR.id) || null; } catch (e) { KEY = null; } }
-  if (KEY) { await refresh(); }
-  else {
-    $('#lkName').textContent = CUR.name;
-    $('#err').textContent = '';
-    $('#pw').value = '';
-    $('#ttl').textContent = CUR.name;
-    $('#sub').textContent = '该会议需要访问密钥 · 由差旅顾问提供';
-    setTimeout(() => $('#pw').focus(), 200);
-  }
+function showLock(name, p){
+  NAME = name; PROJ = p;
+  $('#result').innerHTML = `<div class="card">
+    <h2>已找到会议</h2>
+    <p>请输入访问密钥（8 位字母数字，由您的差旅顾问提供）</p>
+    <div class="nm">${esc(name)}</div>
+    <input id="pw" maxlength="12" placeholder="••••••••" autocomplete="off">
+    <button id="go">进入</button>
+    <div class="err" id="err"></div></div>`;
+  $('#go').onclick = tryOpen;
+  $('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('#go').click(); });
+  setTimeout(() => $('#pw').focus(), 150);
 }
 
-async function refresh(){
-  try {
-    const {data} = await decryptPayload(CUR, KEY);
-    render(data);
-  } catch (e) { /* 静默失败，保留上一屏 */ }
-}
-
-$('#q').addEventListener('input', e => renderList(e.target.value.trim()));
-$('#go').onclick = async () => {
-  const s = $('#pw').value.replace(/\s/g, '');
-  if (s.length < 6) { $('#err').textContent = '密钥不足 8 位，请核对'; return; }
+async function tryOpen(){
+  const s = $('#pw').value.replace(/\s/g, '').toUpperCase();
+  if (s.length !== 8) { $('#err').textContent = '密钥是 8 位字母数字，请核对'; return; }
   $('#go').disabled = true; $('#err').textContent = '正在解密…';
   try {
-    const {key, data} = await decryptPayload(CUR, s);
-    KEY = s; $('#go').disabled = false; $('#err').textContent = '';
-    try { sessionStorage.setItem('k_' + CUR.id, s); } catch (e) {}
+    const {data} = await decryptPayload(PROJ, s);
+    KEY = s; $('#err').textContent = '';
+    try { sessionStorage.setItem('k_' + PROJ.id, s); } catch (e) {}
     render(data);
-    $('#lock').classList.add('hide'); $('#detail').classList.remove('hide');
-    TIMER = setInterval(async () => { const r = await decryptPayload(CUR, KEY); render(r.data); }, 300000);
+    if (TIMER) clearInterval(TIMER);
+    TIMER = setInterval(async () => { try { const r = await decryptPayload(PROJ, KEY); render(r.data); } catch (e) {} }, 300000);
+    history.replaceState(null, '', '#/p/' + PROJ.id);
   } catch (e) {
     $('#go').disabled = false;
-    $('#err').textContent = '密钥不正确，或该会议数据尚未发布';
+    $('#err').textContent = '密钥不正确';
   }
+}
+
+async function find(){
+  const name = $('#q').value.trim();
+  if (!name) { $('#result').innerHTML = ''; return; }
+  await loadIndex();
+  const h = await hashName(name);
+  const p = (IDX.projects || []).find(x => x.h === h);
+  if (!p) {
+    $('#result').innerHTML = `<div class="card"><h2>没有找到这个会议</h2>
+      <p>请核对名称是否与主办方全称完全一致（年份、场次、标点都算）。若仍无法进入，请联系您的差旅顾问。</p></div>`;
+    return;
+  }
+  showLock(name, p);
+}
+
+async function resume(){
+  const m = location.hash.match(/^#\/p\/(.+)$/);
+  if (!m) return;
+  await loadIndex();
+  const p = (IDX.projects || []).find(x => x.id === m[1]);
+  if (!p) return;
+  let k = null;
+  try { k = sessionStorage.getItem('k_' + p.id); } catch (e) {}
+  if (!k) { $('#result').innerHTML = `<div class="card"><h2>请从会议名称进入</h2>
+      <p>该系统不保留会议列表，请返回首页输入会议完整名称后进入。</p></div>`; return; }
+  try {
+    const {data} = await decryptPayload(p, k);
+    KEY = k; PROJ = p; render(data);
+  } catch (e) { history.replaceState(null, '', '/meeting/'); }
+}
+
+$('#find').onclick = find;
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') find(); });
+$('#reload').onclick = async () => { try { const r = await decryptPayload(PROJ, KEY); render(r.data); } catch (e) {} };
+$('#exit').onclick = () => {
+  if (TIMER) { clearInterval(TIMER); TIMER = null; }
+  KEY = null; PROJ = null;
+  history.replaceState(null, '', '/meeting/');
+  $('#detail').classList.add('hide'); $('#home').classList.remove('hide');
+  $('#result').innerHTML = ''; $('#q').value = '';
+  $('#ttl').textContent = '会议行程看板';
+  $('#sub').textContent = '实时航班追踪 · 数据来自 OpenSky 全球 ADS-B 网络';
 };
-$('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('#go').click(); });
-$('#reload').onclick = async () => { await refresh(); };
-$('#back').onclick = () => { location.hash = ''; };
-window.addEventListener('hashchange', route);
-loadIndex().then(route).catch(() => { $('#list').innerHTML = '<div class="empty">数据加载失败，请稍后重试</div>'; });
+resume().catch(() => {});
 </script>
 </body>
 </html>
