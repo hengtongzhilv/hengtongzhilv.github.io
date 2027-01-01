@@ -589,10 +589,31 @@ def _parse_list_csv(text):
     return rows
 
 
+def _day_of(dep_t):
+    """从计划时刻里取日期。只填了 HH:MM 的返回空串——不能拿"06:00"的前十个字符当日期。"""
+    s = (dep_t or '').strip()
+    return s[:10] if len(s) >= 10 and s[4] == '-' else ''
+
+
+def _fix_dt(dep_t, fallback_day):
+    """名单里经常只写 "19:30" 不带日期。直接丢给判状态会当成"今天 19:30"，
+    结果一场 12 月的老会被算成"预计晚 123 分钟"。这里按同场其余行的日期补齐，
+    整场都没有日期时才退回今天（说明是当天会议，本来就是要接人的）。"""
+    s = (dep_t or '').strip()
+    if not s:
+        return s
+    if _day_of(s):
+        return s
+    if ':' in s and fallback_day:
+        return fallback_day + ' ' + s
+    return s
+
+
 def _all_past(rows):
-    """名单里最晚的计划起飞日期是否早于今天。用于标记"这场会已经走完了"。"""
+    """名单里最晚的计划起飞日期是否早于今天。只填时间的行不参与判断。"""
     today = datetime.now().strftime('%Y-%m-%d')
-    days = [(r.get('dep_t') or '')[:10] for r in rows if (r.get('dep_t') or '')[:10]]
+    days = [_day_of(r.get('dep_t')) for r in rows]
+    days = [d for d in days if d]
     return bool(days) and max(days) < today
 
 
@@ -642,6 +663,13 @@ def rebuild_list(stamp, fl_path, data_dir):
         rows = _parse_list_csv(files.get('项目/%s.csv' % name))
         if not rows:
             continue
+        # 先把只写时间没写日期的行补齐，否则判状态会按"今天"算，整场会议全错
+        days = [_day_of(r['dep_t']) for r in rows]
+        days = [d for d in days if d]
+        fb = days[0] if days else datetime.now().strftime('%Y-%m-%d')
+        for r in rows:
+            r['dep_t'] = _fix_dt(r['dep_t'], fb)
+            r['arr_t'] = _fix_dt(r['arr_t'], fb)
         meetings[pid] = [{'r': '%02d' % (i + 1), 'f': r['flight'], 'd': r['dep'], 'a': r['arr'],
                           'sd': r['dep_t'], 'sa': r['arr_t'], 'vip': r['vip']}
                          for i, r in enumerate(rows)]
@@ -692,7 +720,12 @@ def seal_payloads(stamp, meetings, data_dir):
         except (ValueError, OSError):
             pass
         items = []
+        days = [_day_of(r['dep_t']) for r in rows]
+        days = [d for d in days if d]
+        fb = days[0] if days else datetime.now().strftime('%Y-%m-%d')
         for i, r in enumerate(rows):
+            r['dep_t'] = _fix_dt(r['dep_t'], fb)
+            r['arr_t'] = _fix_dt(r['arr_t'], fb)
             rk = '%02d' % (i + 1)
             s = plane_rows.get(rk) or {}
             items.append({
@@ -703,7 +736,7 @@ def seal_payloads(stamp, meetings, data_dir):
                 'code': s.get('code') or 'wait',
                 'txt': s.get('txt') or '待航班数据',
                 'lvl': s.get('lvl', 0), 'detail': s.get('detail') or '',
-                'day': (r['dep_t'] or '')[:10],
+                'day': _day_of(r['dep_t']),
                 'train': 1 if _is_train(r['flight']) else 0,
             })
         payload = {'name': name, 'generated': stamp,
@@ -727,7 +760,10 @@ def seal_payloads(stamp, meetings, data_dir):
 
 def main():
     local = '--local' in sys.argv
-    root = os.path.dirname(BASE) if os.path.basename(BASE) == '_engine' else BASE
+    # 云端跑的是 _engine/cloud_public.py，本地自测跑的是 _state/cloud_public.py，
+    # 两种目录布局都要能把 root 落回项目根，否则本地跑会往 _state/data 里写，
+    # 自测结果看着"跑通了"其实写错了地方。
+    root = os.path.dirname(BASE) if os.path.basename(BASE) in ('_engine', '_state') else BASE
     data_dir = os.environ.get('MEETING_DATA_DIR') or os.path.join(root, 'data')
     state_dir = os.environ.get('MEETING_STATE_DIR') or os.path.join(root, '_state')
     os.makedirs(data_dir, exist_ok=True)
