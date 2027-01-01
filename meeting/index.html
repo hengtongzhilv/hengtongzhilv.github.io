@@ -264,19 +264,22 @@ async function mergeLive(p, data){
     const lp = await getJSON('plane_' + p.id + '.json');
     const rows = (lp && lp.rows) || {};
     let n = 0;
-    (data.items || []).forEach(it => {
-      const s = rows[it.r];
+    const vals = Object.keys(rows).sort().map(k => rows[k]);
+    (data.items || []).forEach((it, idx) => {
+      // 优先按行号对；行号对不上（名单重排过、云端还没跟上）就按顺序兜底，
+      // 否则整页会静默退回到解密包里的旧数据，用户看到的就是两天前的状态
+      const s = rows[it.r] || vals[idx];
       if (!s) return;
       ['code','txt','lvl','detail','pos','wx','dwx'].forEach(k => {
         if (s[k] !== undefined) it[k] = s[k];
       });
       n++;
     });
-    if (n) {
-      data.live = 1;
-      if (lp.gen) data.generated = lp.gen;
-      if (lp.stats) data.stats = lp.stats;   // KPI 用云端实时统计，别用过期的解密包
-    }
+    // 只要云端这一轮的文件拿到了，就刷新时间戳；
+    // 过去写在 if(n) 里面，一行对不上就整页显示旧时间，这是"退出再进还是旧的"的根因
+    if (lp && lp.gen) data.generated = lp.gen;
+    if (lp && lp.stats) data.stats = lp.stats;
+    if (n) data.live = 1;
     data.liveN = n;
   } catch (e) { data.live = 0; }
   return data;
