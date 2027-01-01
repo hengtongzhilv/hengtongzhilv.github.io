@@ -645,6 +645,24 @@ $('#q2').addEventListener('input', e => {
 $('#reload').onclick = async () => {
   try { const r = await decryptPayload(PROJ, KEY); await mergeLive(PROJ, r.data); render(r.data); } catch (e) {}
 };
+
+/* iPhone / Safari 从后台切回来、或从"上次的页面快照"里恢复时，是直接显示离开前的旧画面，
+   根本不会再执一次取数。这里在每次重新可见时强制重取，避免出现"时间倒流"。 */
+let lastRepull = 0;
+async function repull(force){
+  if (!PROJ || !KEY) return;
+  const now = Date.now();
+  if (!force && now - lastRepull < 15000) return;
+  lastRepull = now;
+  try {
+    const r = await decryptPayload(PROJ, KEY);
+    await mergeLive(PROJ, r.data);
+    render(r.data);
+  } catch (e) {}
+}
+window.addEventListener('pageshow', e => { if (e.persisted) repull(true); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) repull(false); });
+window.addEventListener('focus', () => repull(false));
 $('#exit').onclick = () => {
   if (TIMER) { clearInterval(TIMER); TIMER = null; }
   KEY = null; PROJ = null; FILTER = null;
@@ -663,7 +681,7 @@ resume().catch(() => {});
 /* 装成 App 之后断网也能打开上一次的看板；在线时永远拿最新版 */
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js?v=1', { scope: './' }).catch(() => {});
+    navigator.serviceWorker.register('sw.js?v=2', { scope: './' }).catch(() => {});
   });
 }
 </script>
