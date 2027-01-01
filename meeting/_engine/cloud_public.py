@@ -541,6 +541,23 @@ def main():
     with open(os.path.join(state_dir, 'heartbeat.json'), 'w', encoding='utf-8') as f:
         json.dump({'ts': stamp, 'planes': len(snap), 'circles': len(circles),
                    'src': _SRC, 'quota': _OSKY_LEFT}, f, ensure_ascii=False)
+
+    # 顺手把索引里的"更新时间"刷到本轮。这个字段过去只有本地 publish2.py 才写，
+    # 云端从不碰，所以线上一直停在名单最后一次变更的时刻——用户打开首页看到的就是那个旧时间，
+    # 以为数据没更新。这里每轮覆盖成当前时间，名单部分原样保留。
+    ipath = os.path.join(data_dir, 'index.json')
+    try:
+        if os.path.isfile(ipath):
+            idx = json.load(open(ipath, 'r', encoding='utf-8'))
+            idx['updated'] = stamp
+            for pj in (idx.get('projects') or []):
+                pj['updated'] = stamp
+            with open(ipath, 'w', encoding='utf-8') as f:
+                json.dump(idx, f, ensure_ascii=False, indent=1)
+            print('  索引时间已刷到 %s' % stamp)
+    except Exception as e:  # noqa: BLE001
+        print('  ! 索引刷新失败 %s' % type(e).__name__)
+
     print('完成：%s' % stamp)
     return 0
 
