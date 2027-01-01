@@ -15,8 +15,16 @@ Secret 里的 VAULT_KEY。但那个值和本地对不上，每轮解密都 Inval
 
 这样云端不需要任何密钥、任何账号，谁也不用再去改 Secret。
 
-位置来源：adsb.lol 社区接口，按若干个 250NM 圆覆盖中国主要空域，无需 token。
+位置来源：adsb.lol 社区接口。两层抓取：
+  · 大圆（250NM）覆盖主干航路，得到"在天上"的位置；
+  · 机场周边小圆（45NM）专补"地面 / 刚起飞 / 刚落地"这几种最容易丢的状态。
 拉不到时退回 OpenSky 匿名（额度小，只作兜底）。
+
+关于延误：ADS-B 在中国的覆盖不可能覆盖全部航班，所以延误做成"两档"——
+抓到的用真实位置推算，抓不到的用计划时刻兜底，并且明确标出"已过计划起飞
+N 分钟仍未被任何接收机看到"，让接机的人知道该不该打电话。
+这种"没看到"本身就是信号：真正常准点的航班，起飞阶段几乎一定会被机场周边的
+小圆抓到时。
 
 用法（在仓库根目录）：
     python meeting/_engine/cloud_public.py
@@ -44,10 +52,18 @@ import project as P  # noqa: E402
 
 UA = {'User-Agent': 'Mozilla/5.0 meeting-board'}
 
-# 覆盖中国主要航线空域的圆心（250NM ≈ 463km）；西部/东北接收站少，覆盖不到属正常
+# 覆盖中国主要航线空域的圆心（250NM ≈ 463km）；西部/东北接收站少，覆盖不到属正常。
+# 圆心数量直接决定每轮请求量：24 个时 adsb.lol 开始 429，18 个稳定。
 PTS = [(39.9, 116.4), (31.2, 121.5), (23.1, 113.3), (30.6, 104.0),
        (34.3, 108.9), (30.6, 114.3), (36.1, 120.4), (24.5, 118.1),
-       (26.6, 106.7), (28.2, 112.9), (41.8, 123.4), (22.6, 108.4)]
+       (26.6, 106.7), (28.2, 112.9), (41.8, 123.4), (22.6, 108.4),
+       (38.5, 106.2), (43.8, 87.6), (36.6, 101.8), (25.0, 102.7),
+       (31.8, 117.2), (30.2, 120.1)]
+
+# 机场周边小圆半径（NM）。45NM ≈ 83km，足够把城市中心偏移到机场的那点距离兜住，
+# 又能把进近、脱离跑道、滑行的低空/地面目标一起收进来。
+AIRPORT_NEAR_NM = 45
+NEAR_MAX_POINTS = 8        # 一轮最多补查几个点，防止请求量失控
 
 
 def _get(url, timeout=25):
@@ -91,6 +107,9 @@ def fetch_snap():
                         seen[h] = a
                 break
             except urllib.error.HTTPError as e:
+                if e.code == 429 and attempt == 0:
+                    time.sleep(4)          # 限流：让一让再试，别硬撞
+                    continue
                 if attempt == 1:
                     fails += 1
                     print('  ! 圆 %s/%s 失败 HTTP %s' % (la, lo, e.code))
@@ -115,6 +134,67 @@ def fetch_snap():
         return []
 
 
+def collect_airports(meetings):
+    """从本轮所有行程里收集起降点，去重后限量，供机场周边补查用"""
+    pts, seen = [], set()
+    for rows in meetings.values():
+        for x in rows:
+            for k in ('d', 'a'):
+                ck = P.city_key(x.get(k) or '')
+                if ck in P.CITIES:
+                    la, lo = P.CITIES[ck][0], P.CITIES[ck][1]
+                    key = (round(la, 1), round(lo, 1))
+                    if key not in seen:
+                        seen.add(key)
+                        pts.append((la, lo))
+    return pts[:NEAR_MAX_POINTS]
+
+
+def fetch_near(points):
+    """机场周边小圆补查：专补地面、刚起飞、刚落地。任一圆失败都静默跳过。"""
+    got = {}
+    for la, lo in points:
+        url = 'https://api.adsb.lol/v2/point/%s/%s/%d' % (la, lo, AIRPORT_NEAR_NM)
+        for attempt in range(2):
+            try:
+                j = json.loads(_get(url, 18))
+                for a in (j.get('ac') or []):
+                    h = a.get('hex')
+                    if h and h not in got:
+                        got[h] = a
+                break
+            except Exception:  # noqa: BLE001  辅助手段，失败就算了
+                if attempt == 0:
+                    time.sleep(3)
+        time.sleep(0.7)
+    return got
+
+
+def merge_near(snap, extra):
+    """把机场周边抓到的目标并入主快照；已存在的位置用主快照的，避免抖动"""
+    idx = {s[0] for s in snap}
+    added = 0
+    for h, a in extra.items():
+        if h in idx:
+            continue
+        s = _to_snap(a)
+        if s:
+            snap.append(s)
+            idx.add(h)
+            added += 1
+    return added
+
+
+def _overdue_min(plan_hm, now):
+    """计划时刻（HH:MM）距现在过去了多少分钟；跨零点返回负数，当作没超时"""
+    try:
+        t = datetime.strptime(str(plan_hm).strip()[-5:], '%H:%M')
+        t = t.replace(year=now.year, month=now.month, day=now.day)
+    except Exception:  # noqa: BLE001
+        return None
+    return (now - t).total_seconds() / 60.0
+
+
 def build_one(mid, rows, snap, state_dir):
     """算一场会议的公开状态；只输出行号，不输出姓名"""
     out = {}
@@ -125,6 +205,7 @@ def build_one(mid, rows, snap, state_dir):
     except Exception:  # noqa: BLE001
         st = {}
 
+    now = datetime.now()
     flying = landed = waiting = alert = 0
     for x in rows:
         row = {'航班号': x.get('f') or '', '出发地': x.get('d') or '',
@@ -137,6 +218,24 @@ def build_one(mid, rows, snap, state_dir):
             code, txt, lvl, detail = 'unknown', '状态未知', 1, ['本轮计算失败：%s' % type(e).__name__]
         if not isinstance(detail, list):
             detail = [str(detail)] if detail else []
+
+        # ── 延误推断：抓不到位置时，"没看到"本身也是信息 ──────────────────
+        # 正常准点的航班，起飞那几分钟几乎一定落在机场周边的小圆里（高度低、离
+        # 接收站近）。如果过了计划时刻半小时还一次没被看到，大概率就是没走成。
+        if not P.is_train(row['航班号']):
+            seen = pos.get('left_km') is not None or pos.get('eta') is not None
+            over_dep = _overdue_min(row['计划起飞'], now)
+            if code in ('wait', 'late_dep') and over_dep is not None and over_dep > 35:
+                hh = row['计划起飞'].strip()[-5:]
+                pos['delay_hint'] = '计划 %s 起飞，已过 %d 分钟仍未被任何接收机看到，疑似延误' % (
+                    hh, int(over_dep))
+                detail.append(pos['delay_hint'])
+                lvl = max(lvl, 2)
+            elif code == 'flying' and not seen and over_dep is not None and over_dep > 45:
+                hh = row['计划起飞'].strip()[-5:]
+                pos['delay_hint'] = '计划 %s 起飞，%d 分钟过去仍未捕获到空中信号，实际时间待确认' % (
+                    hh, int(over_dep))
+                detail.append(pos['delay_hint'])
 
         # 天气：只对还在路上/未起飞的查，已落地的不花这次请求
         wxi = awx = None
@@ -202,6 +301,14 @@ def main():
         print('! 一个位置都没拉到，本轮不写文件（保留上一轮数据）')
         return 2
 
+    # 机场周边补查：这是"能不能判延误"的关键补充，比大圆更容易抓到起降瞬间
+    near_pts = collect_airports(meetings)
+    if near_pts:
+        extra = fetch_near(near_pts)
+        added = merge_near(snap, extra)
+        print('  机场周边补查 %d 个点，新增 %d 架（合计 %d 架）'
+              % (len(near_pts), added, len(snap)))
+
     data_dir = os.environ.get('MEETING_DATA_DIR') or os.path.join(root, 'data')
     state_dir = os.environ.get('MEETING_STATE_DIR') or os.path.join(root, '_state')
     os.makedirs(data_dir, exist_ok=True)
@@ -219,7 +326,7 @@ def main():
                  stats['waiting'], stats['alert']))
     # 心跳：让前端能看出云端最后一轮什么时候跑的
     with open(os.path.join(state_dir, 'heartbeat.json'), 'w', encoding='utf-8') as f:
-        json.dump({'ts': stamp, 'planes': len(snap)}, f, ensure_ascii=False)
+        json.dump({'ts': stamp, 'planes': len(snap), 'near': len(near_pts)}, f, ensure_ascii=False)
     print('完成：%s' % stamp)
     return 0
 
