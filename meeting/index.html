@@ -333,8 +333,12 @@ async function getJSON(name){
   let best = null, lastErr = null;
   for (const u of urls) {
     try {
-      const r = await fetch(u, {cache: 'no-store',
-        headers: {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'}});
+      // raw.githubusercontent 不支持 CORS 预检：给它带自定义头会被 OPTIONS 拦掉，
+      // 所以只有非 raw 源才加 Cache-Control / Pragma，raw 靠每次不同的 ?t= 破缓存。
+      const opt = u.indexOf(RAW) === 0
+        ? {cache: 'no-store', credentials: 'omit'}
+        : {cache: 'no-store', headers: {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'}};
+      const r = await fetch(u, opt);
       if (!r.ok) continue;
       const j = await r.json();
       // 加密包用 gen 表示生成时间，索引没有 gen 只有 updated，两种都要能比新旧
@@ -809,7 +813,14 @@ async function tryOpen(){
 async function find(){
   const name = $('#q').value.trim();
   if (!name) { $('#result').innerHTML = ''; const it=$('#intro'); if (it) it.classList.remove('hide'); return; }
-  await loadIndex();
+  try {
+    await loadIndex();
+  } catch (e) {
+    // 之前这里没有兜底：任何一个数据源被 CORS 拦就会静默失败，用户点了查找像没反应
+    $('#result').innerHTML = `<div class="card"><h2>暂时读不到会议列表</h2>
+      <p>网络或缓存出了点问题，请稍等 10 秒再点一次查找。若一直不行，请联系您的差旅顾问。</p></div>`;
+    return;
+  }
   const h = await hashName(name);
   const p = (IDX.projects || []).find(x => x.h === h);
   if (!p) {
