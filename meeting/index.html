@@ -121,6 +121,8 @@ padding:12px 14px;margin-bottom:8px;cursor:pointer}
 .sbox input:focus{border-color:#1e3a5f;box-shadow:0 0 0 3px rgba(30,58,95,.08)}
 .sbox a{font-size:13px;color:#64748b;cursor:pointer;white-space:nowrap;display:none}
 .sbox a.on{display:inline}
+.adv{margin-top:6px;font-size:12.5px;color:#7c4a03;background:#fdf6e7;border-radius:8px;padding:6px 9px;line-height:1.5}
+.adv b{color:#b45309;font-size:14px;letter-spacing:.5px}
 /* iPhone 装到桌面的引导条（安卓 Chrome 会自己弹安装提示，不用这个） */
 .iostip{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:900;
   background:#132238;color:#e8eef6;border-radius:12px;padding:11px 13px;font-size:13px;line-height:1.5;
@@ -406,6 +408,28 @@ function mmdd(s){
   return m ? (m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0')) : '';
 }
 
+/* 接机建议：不依赖任何实时数据，只要有计划落地时刻就算得出来。
+   车程 + 缓冲都留足，宁可早到十分钟，不要白跑一趟。 */
+const DRIVE_MIN = 40, BUF_MIN = 25;
+function hhmmToMin(s){
+  const m = /^(\d{1,2}):(\d{1,2})/.exec(String(s || ''));
+  return m ? (+m[1]) * 60 + (+m[2]) : null;
+}
+function minToHm(t){
+  t = ((Math.round(t) % 1440) + 1440) % 1440;
+  return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+}
+function departAdvice(i, pos){
+  const t = hhmmToMin(hm(pos.eta || i.arr_t));
+  if (t == null) return '';
+  const keep = Math.max(0, BUF_MIN - (pos.left_km != null && pos.left_km < 60 ? 10 : 0));
+  const go = t - DRIVE_MIN - keep;
+  const goTxt = minToHm(go);
+  const late = (pos.eta && i.arr_t) ? (hhmmToMin(hm(pos.eta)) - hhmmToMin(hm(i.arr_t))) : 0;
+  const tail = late > 15 ? `（已按延误 ${late} 分重算）` : '';
+  return `接机 <b>${goTxt}</b> 从会场出发 · 车程 ${DRIVE_MIN} 分 + 缓冲 ${keep} 分${tail}`;
+}
+
 function card(i, idx){
   const b = BADGE[i.code] || ['—','#333','#eee'];
   const pos = i.pos || {};
@@ -436,6 +460,8 @@ function card(i, idx){
   if (i.wx) wxArr.push(`出发地 ${esc(i.wx.city)} ${esc(i.wx.txt || '—')}${i.wx.t != null ? ' ' + i.wx.t + '°C' : ''}`);
   if (i.dwx) wxArr.push(`落地 ${esc(i.dwx.city)} ${esc(i.dwx.txt || '—')}${i.dwx.t != null ? ' ' + i.dwx.t + '°C' : ''}`);
   const wxp = wxArr.length ? `<div class="wxp">天气 ${wxArr.join(' · ')}</div>` : '';
+  const adv = departAdvice(i, pos);
+  const advLine = adv ? `<div class="adv">${adv}</div>` : '';
   const btn = MKS.map(([k, l]) =>
     `<button class="${mk === k ? 'on' : ''}" onclick="mark(${idx},'${k}')">${l}</button>`).join('') +
     (mk ? `<button class="rv" onclick="mark(${idx},'')">撤销</button>` : '');
@@ -453,7 +479,7 @@ function card(i, idx){
       <span class="tgs">${soonTag}${subTag}<span class="tag" style="color:${b[1]};background:${b[2]}">${esc(b[0])}</span></span></div>
     <div class="l2">${esc(i.dep)} → ${esc(i.arr)}</div>
     ${bits.length ? `<div class="meta">${bits.join('')}</div>` : ''}
-    ${posLine}${prog}${wxp}
+    ${posLine}${prog}${wxp}${advLine}
     ${i.detail ? `<div class="l3">${esc(i.detail)}</div>` : ''}
     <div class="mk">${btn}</div></div>`;
 }
@@ -487,7 +513,10 @@ function render(data){
   CURITEMS = data.items || [];
   window.CURDATA = data; window.CURITEMS = CURITEMS;
   if (data.name) { $('#ttl').textContent = data.name + ' · 行程看板'; }
-  $('#sub').textContent = '航班 + 列车行程追踪 · 航班位置来自全球 ADS-B 网络（adsb.lol / OpenSky）';
+  const _items = data.items || [];
+  const _live = _items.filter(x => x.pos && x.pos.left_km != null).length;
+  $('#sub').textContent = '航班 + 列车行程追踪 · 实时信号 ' + _live + '/' + _items.length
+    + (_live < _items.length ? ' · 其余按计划时刻推算，接机时间不受影响' : ' · 全部航班已捕获');
   let stampTxt = '生成于 ' + (data.generated || '') + ' · 每 4 分钟自动更新';
   if (data.generated) {
     let g = String(data.generated).trim();
