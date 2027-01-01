@@ -427,6 +427,9 @@ function departAdvice(i, pos){
   const goTxt = minToHm(go);
   const late = (pos.eta && i.arr_t) ? (hhmmToMin(hm(pos.eta)) - hhmmToMin(hm(i.arr_t))) : 0;
   const tail = late > 15 ? `（已按延误 ${late} 分重算）` : '';
+  const nw = new Date();
+  const nowM = nw.getHours() * 60 + nw.getMinutes();
+  if (go < nowM - 5) return `接机时间 <b>${goTxt}</b> 已过 · 还没接到请电话确认${tail}`;
   return `接机 <b>${goTxt}</b> 从会场出发 · 车程 ${DRIVE_MIN} 分 + 缓冲 ${keep} 分${tail}`;
 }
 
@@ -460,7 +463,7 @@ function card(i, idx){
   if (i.wx) wxArr.push(`出发地 ${esc(i.wx.city)} ${esc(i.wx.txt || '—')}${i.wx.t != null ? ' ' + i.wx.t + '°C' : ''}`);
   if (i.dwx) wxArr.push(`落地 ${esc(i.dwx.city)} ${esc(i.dwx.txt || '—')}${i.dwx.t != null ? ' ' + i.dwx.t + '°C' : ''}`);
   const wxp = wxArr.length ? `<div class="wxp">天气 ${wxArr.join(' · ')}</div>` : '';
-  const adv = departAdvice(i, pos);
+  const adv = (i.code === 'landed') ? '' : departAdvice(i, pos);
   const advLine = adv ? `<div class="adv">${adv}</div>` : '';
   const btn = MKS.map(([k, l]) =>
     `<button class="${mk === k ? 'on' : ''}" onclick="mark(${idx},'${k}')">${l}</button>`).join('') +
