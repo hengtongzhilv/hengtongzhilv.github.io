@@ -189,20 +189,52 @@ def opensky_full(token):
 
 
 def fetch_snap(points=None):
-    """取一份全量快照。
+    """取一份全量快照：OpenSky 认证全境 + adsb.lol 定向圆，两边合并去重。
 
-    优先级：OpenSky 认证源（覆盖最全、每天 4000 分够用）→ adsb.lol 定向圆
-    （免费无限，兜底）→ OpenSky 匿名（每天 400 分，最后救命）。
+    为什么两边都拉而不是二选一：OpenSky 是"全境但只在有广播时才有"，机场进近、
+    低空、地面滑行这类最容易漏；adsb.lol 按圆打点，恰好补机场周边的洞，而且免费。
+    每轮固定消耗 4 分（全境 1 次），288 轮/天 = 1152 分，占 4000 的 29%。
+
+    最后还有一道 OpenSky 匿名兜底（每天 400 分），只在两个源都空时才走。
     """
+    osky = []
     tok = opensky_token()
     if tok:
         try:
-            snap = opensky_full(tok)
-            if snap:
-                return snap
+            osky = opensky_full(tok) or []
         except Exception as e:  # noqa: BLE001
-            print('  ! OpenSky 认证源失败 %s，转 adsb.lol' % type(e).__name__)
-    return _fetch_adsblol(points)
+            print('  ! OpenSky 认证源失败 %s' % type(e).__name__)
+
+    merged = {}
+    for s in osky:
+        k = (s[0] or '').strip().upper() if s else ''
+        if k:
+            merged[k] = s
+
+    addb = []
+    try:
+        addb = _fetch_adsblol(points or PTS) or []
+    except Exception as e:  # noqa: BLE001
+        print('  ! adsb.lol 异常 %s' % type(e).__name__)
+
+    added = 0
+    for s in addb:
+        k = (s[0] or '').strip().upper() if s else ''
+        if k and k not in merged:
+            merged[k] = s
+            added += 1
+
+    snap = list(merged.values())
+    print('  合并：OpenSky %d + adsb.lol %d（新增 %d）→ 共 %d 架'
+          % (len(osky), len(addb), added, len(snap)))
+
+    if not snap:
+        print('  ! 两个源都是空，退回 OpenSky 匿名兜底')
+        try:
+            snap = P.snapshot()
+        except Exception:  # noqa: BLE001
+            snap = []
+    return snap
 
 
 def _fetch_adsblol(points=None):
@@ -242,14 +274,7 @@ def _fetch_adsblol(points=None):
         time.sleep(0.6)
     snap = [s for s in (_to_snap(a) for a in seen.values()) if s]
     print('  adsb.lol：%d 个圆，去重后 %d 架（失败 %d 个）' % (len(pts), len(snap), fails))
-    if snap:
-        return snap
-    # 全挂才退回 OpenSky 匿名（每天 400 额度，只够 100 次，当救命用）
-    print('  ! adsb.lol 全失败，退回 OpenSky 匿名')
-    try:
-        return P.snapshot()
-    except Exception:  # noqa: BLE001
-        return []
+    return snap
 
 
 def collect_airports(meetings):
