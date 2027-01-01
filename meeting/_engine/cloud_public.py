@@ -570,7 +570,11 @@ def main():
     # 心跳：让前端能看出云端最后一轮什么时候跑的、走的哪条源、额度还剩多少
     with open(os.path.join(state_dir, 'heartbeat.json'), 'w', encoding='utf-8') as f:
         json.dump({'ts': stamp, 'planes': len(snap), 'circles': len(circles),
-                   'src': _SRC, 'quota': _OSKY_LEFT}, f, ensure_ascii=False)
+                   'src': _SRC, 'quota': _OSKY_LEFT,
+                   # 四重判定的取证明细：本轮各源实际认出多少航班（按呼号去重）
+                   # 用来长期观察覆盖：osky 掉到个位数就是全境扫描出问题了，adsb 为 0 就是补网停了
+                   'ev': {'osky': len(_OSKY_KEYS), 'adsb': len(_ADSB_KEYS)}},
+                  f, ensure_ascii=False)
 
     # 顺手把索引里的"更新时间"刷到本轮。这个字段过去只有本地 publish2.py 才写，
     # 云端从不碰，所以线上一直停在名单最后一次变更的时刻——用户打开首页看到的就是那个旧时间，
