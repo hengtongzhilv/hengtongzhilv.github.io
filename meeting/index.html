@@ -335,7 +335,7 @@ async function getJSON(name){
   // raw.githubusercontent 不支持 CORS 预检，所以一律不带自定义请求头，只靠 ?t= 破缓存。
   const jobs = urls.map(async function(u){
     const ac = new AbortController();
-    const tm = setTimeout(function(){ ac.abort(); }, 6000);
+    const tm = setTimeout(function(){ ac.abort(); }, 12000);
     try {
       const r = await fetch(u, {cache: 'no-store', credentials: 'omit', signal: ac.signal});
       if (!r.ok) return null;
