@@ -318,11 +318,15 @@ async function hashName(s){
 // 关键改动：所有源都问一遍，取 gen 时间最新的那份——过去"退出再进变回旧数据"，
 // 就是因为相对路径 data/ 在某些域名下解析到了另一份旧文件。
 const LIVE = 'https://hengtongzhilv.github.io/meeting/data/';
+/* Pages 的 CDN 缓存 max-age=600（实测建完会要等十分钟首页才搜得到），
+   raw.githubusercontent 的缓存短得多，两个都问一遍取最新那份。 */
+const RAW = 'https://raw.githubusercontent.com/hengtongzhilv/hengtongzhilv.github.io/main/meeting/data/';
 const API = '/api/meeting-data?name=';
 async function getJSON(name){
   const stamp = Date.now();
   const urls = [
     LIVE + name + '?t=' + stamp,
+    RAW + name + '?t=' + stamp,
     'data/' + name + '?t=' + stamp,
     API + encodeURIComponent(name) + '&t=' + stamp
   ];
@@ -333,7 +337,10 @@ async function getJSON(name){
         headers: {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'}});
       if (!r.ok) continue;
       const j = await r.json();
-      if (!best || String(j.gen || '') > String(best.gen || '')) best = j;
+      // 加密包用 gen 表示生成时间，索引没有 gen 只有 updated，两种都要能比新旧
+      const v = String(j.gen || j.updated || '');
+      const cur = best ? String(best.gen || best.updated || '') : '';
+      if (!best || v > cur) best = j;
     } catch (e) { lastErr = e; }
   }
   if (best) return best;
