@@ -802,6 +802,21 @@ def main():
     stamp = datetime.now().strftime('%Y-%m-%d %H:%M')
     src = os.path.join(state_dir, 'flights.json')
 
+    # 写盘节流：GitHub Pages 每小时只允许约 10 次构建，而云端每 5 分钟一轮就是 12 次/小时，
+    # 配额一满 Pages 就连续报 Page build failed，CDN 于是长期只吐旧版本——用户看到的就是
+    # "打开网址还是旧的"。所以把落盘间隔（= 触发一次构建）拉到 12 分钟，5 次/小时，
+    # 稳在配额内。被节流掉的轮次照样抓位置、算状态，只是不落盘，下一轮再写。
+    _throttle = float(os.environ.get('MEETING_MIN_PUSH_MIN') or 12)
+    try:
+        with open(os.path.join(state_dir, 'last_write.txt'), encoding='utf-8') as _f:
+            _last = datetime.strptime(_f.read().strip(), '%Y-%m-%d %H:%M')
+        _gap = (datetime.now() - _last).total_seconds() / 60.0
+        if not local and _gap < _throttle:
+            print('  距上次落盘 %.1f 分钟，未到 %.0f 分钟节流线，本轮只抓不算写' % (_gap, _throttle))
+            return 0
+    except Exception:  # noqa: BLE001
+        pass
+
     # ① 名单先行：从保险箱里的 CSV 重建「无姓名清单 + 首页索引」。
     # 这一步以前只有本地 publish2.py 会做，云端从不碰，所以本地一停，线上名单就
     # 一直停在最后一次发布的那天——用户点进去看到两天前的航班，就以为系统不实时。
@@ -880,6 +895,13 @@ def main():
             print('  索引时间已刷到 %s' % stamp)
     except Exception as e:  # noqa: BLE001
         print('  ! 索引刷新失败 %s' % type(e).__name__)
+
+    # 记下落盘时刻，下一轮靠它判断是否已过节流线
+    try:
+        with open(os.path.join(state_dir, 'last_write.txt'), 'w', encoding='utf-8') as f:
+            f.write(stamp)
+    except Exception:  # noqa: BLE001
+        pass
 
     print('完成：%s' % stamp)
     return 0
