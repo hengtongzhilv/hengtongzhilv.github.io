@@ -340,20 +340,15 @@ def main():
     meetings = fl.get('meetings') or {}
     print('清单里 %d 场会议，共 %d 条行程' % (len(meetings), sum(len(v) for v in meetings.values())))
 
-    circles = build_circles(meetings)
+    circles = build_circles(meetings, total=26)
     print('探测圈 %d 个（主干 10 + 会议机场定向 %d）' % (len(circles), len(circles) - 10))
     snap = fetch_snap(circles)
     if not snap:
         print('! 一个位置都没拉到，本轮不写文件（保留上一轮数据）')
         return 2
 
-    # 机场周边补查：这是"能不能判延误"的关键补充，比大圆更容易抓到起降瞬间
-    near_pts = collect_airports(meetings)
-    if near_pts:
-        extra = fetch_near(near_pts)
-        added = merge_near(snap, extra)
-        print('  机场周边补查 %d 个点，新增 %d 架（合计 %d 架）'
-              % (len(near_pts), added, len(snap)))
+    # 原来这里还有一道 45NM 机场小圆补查。实测大圈已经完全包住小圈（新增 0 架），
+    # 那 8 次请求纯属浪费，已经折算进上面的定向大圆（total 18 → 26）。
 
     data_dir = os.environ.get('MEETING_DATA_DIR') or os.path.join(root, 'data')
     state_dir = os.environ.get('MEETING_STATE_DIR') or os.path.join(root, '_state')
@@ -372,7 +367,7 @@ def main():
                  stats['waiting'], stats['alert']))
     # 心跳：让前端能看出云端最后一轮什么时候跑的
     with open(os.path.join(state_dir, 'heartbeat.json'), 'w', encoding='utf-8') as f:
-        json.dump({'ts': stamp, 'planes': len(snap), 'near': len(near_pts)}, f, ensure_ascii=False)
+        json.dump({'ts': stamp, 'planes': len(snap), 'circles': len(circles)}, f, ensure_ascii=False)
     print('完成：%s' % stamp)
     return 0
 
