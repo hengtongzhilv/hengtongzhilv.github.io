@@ -1,7 +1,7 @@
 /* 会议行程看板 · 离线壳
    策略：网络优先，拿到就顺手存；断网回落上一次存下的内容。
    这样改版能立刻生效，不会出现"更新了却看不到"的经典问题。 */
-const CACHE = 'ht-meeting-v1';
+const CACHE = 'ht-meeting-v2';
 const SHELL = [
   '/meeting/',
   '/meeting/index.html',
@@ -31,6 +31,8 @@ self.addEventListener('fetch', e => {
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.origin !== location.origin) return;
   if (!url.pathname.startsWith('/meeting/')) return;
+  // 行程数据必须每次走网络：一旦缓存就会把上一次的旧快照当成实时数据喂给用户
+  if (url.pathname.startsWith('/meeting/data/')) return;
 
   e.respondWith((async () => {
     try {
