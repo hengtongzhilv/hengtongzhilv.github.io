@@ -559,6 +559,11 @@ function render(data){
       else stampTxt += ' · <span style="color:#b91c1c;font-weight:600">已 ' + lag + ' 分钟未更新，数据可能滞后</span>';
     }
   }
+  // 名单里最晚的行程都早于今天时，这场会其实已经走完了。云端每轮都会重封加密包，
+  // 时间戳是新的；不标出来，业务经理会以为会还在开，看到满屏"已落地"反而困惑。
+  if (data.ended) {
+    stampTxt += ' · <span style="color:#6b7280;font-weight:600">本场行程已全部结束</span>';
+  }
   $('#stamp').innerHTML = stampTxt;
 
   const its = CURITEMS;
