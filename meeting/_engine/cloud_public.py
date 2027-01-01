@@ -30,6 +30,7 @@ N 分钟仍未被任何接收机看到"，让接机的人知道该不该打电�
     python meeting/_engine/cloud_public.py
     python cloud_public.py --local        # 本机试跑，不推送
 """
+import base64
 import json
 import os
 import sys
@@ -99,14 +100,54 @@ def _to_snap(ac):
             lon, lat, alt_m, ground, gs_ms, ac.get('track'), vr_ms]
 
 
+def _vault_env():
+    """env 里没有 OpenSky 凭证时，用主密码解 meeting/vault.bin 里的 _env.json。
+
+    2026-12-31 那次把架构改成"零密钥版"，顺手把 workflow 里传凭证的 env 一起删了，
+    结果 OpenSky 一直按匿名 400 跑（凭证其实一直躺在 vault.bin 里没消失）。
+    这里补一条回退：只要 MEETING_VAULT_KEY 在，就能把凭证捞出来。
+    """
+    pw = (os.environ.get('MEETING_VAULT_KEY') or '').strip()
+    if not pw:
+        return {}
+    cands = [os.path.join(os.path.dirname(BASE), 'vault.bin'),
+             os.path.join(BASE, 'vault.bin'),
+             os.path.join(os.path.dirname(BASE), 'cloud', 'vault.bin'),
+             os.path.join(os.path.dirname(os.path.dirname(BASE)), 'meeting', 'vault.bin')]
+    for cand in cands:
+        if not os.path.isfile(cand):
+            continue
+        try:
+            from cryptography.hazmat.primitives import hashes
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+            blob = json.load(open(cand, 'r', encoding='utf-8'))
+            kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32,
+                             salt=base64.b64decode(blob['salt']),
+                             iterations=blob['iter'])
+            raw = AESGCM(kdf.derive(pw.encode())).decrypt(
+                base64.b64decode(blob['nonce']), base64.b64decode(blob['ct']), b'meeting-vault')
+            files = json.loads(raw.decode('utf-8')).get('files') or {}
+            env = json.loads(files.get('_env.json') or '{}')
+            print('  vault 解开了，取到 %d 个凭证项' % len(env))
+            return env
+        except Exception as e:  # noqa: BLE001
+            print('  ! vault %s 解不开：%s' % (os.path.basename(cand), type(e).__name__))
+    return {}
+
+
 def opensky_token():
-    """OpenSky 认证用户得走 OAuth2 换 bearer token。没配密钥就返回 None。
+    """OpenSky 认证用户得走 OAuth2 换 bearer token。没凭证就返回 None。
 
     匿名额度每天 400 分（约 100 次全国大框），认证用户每天 4000 分。
     5 分钟一轮、一天 288 轮、每轮 4 分 = 1152 分，占 4000 的 29%，充裕。
     """
     cid = (os.environ.get('OPENSKY_CLIENT_ID') or '').strip()
     sec = (os.environ.get('OPENSKY_CLIENT_SECRET') or '').strip()
+    if not cid or not sec:
+        v = _vault_env()
+        cid = cid or (v.get('OPENSKY_CLIENT_ID') or '').strip()
+        sec = sec or (v.get('OPENSKY_CLIENT_SECRET') or '').strip()
     if not cid or not sec:
         return None
     global _OSKY_TOK, _OSKY_EXP
