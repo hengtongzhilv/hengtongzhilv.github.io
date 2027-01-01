@@ -300,22 +300,30 @@ async function hashName(s){
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
 }
 
-// 数据源：同域 data/（Pages 每次提交即重建，实测 1-2 分钟跟上）→ 绝对地址兜底 → 旧 Netlify 通道兜底
+// 数据源：云端权威地址优先，其次同域 data/，最后旧 Netlify 通道。
+// 关键改动：所有源都问一遍，取 gen 时间最新的那份——过去"退出再进变回旧数据"，
+// 就是因为相对路径 data/ 在某些域名下解析到了另一份旧文件。
 const LIVE = 'https://hengtongzhilv.github.io/meeting/data/';
 const API = '/api/meeting-data?name=';
 async function getJSON(name){
+  const stamp = Date.now();
   const urls = [
-    'data/' + name + '?t=' + Date.now(),
-    LIVE + name + '?t=' + Date.now(),
-    API + encodeURIComponent(name)
+    LIVE + name + '?t=' + stamp,
+    'data/' + name + '?t=' + stamp,
+    API + encodeURIComponent(name) + '&t=' + stamp
   ];
+  let best = null, lastErr = null;
   for (const u of urls) {
     try {
-      const r = await fetch(u, {cache: 'no-store'});
-      if (r.ok) return await r.json();
-    } catch (e) {}
+      const r = await fetch(u, {cache: 'no-store',
+        headers: {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'}});
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (!best || String(j.gen || '') > String(best.gen || '')) best = j;
+    } catch (e) { lastErr = e; }
   }
-  throw new Error('数据加载失败');
+  if (best) return best;
+  throw lastErr || new Error('数据加载失败');
 }
 
 async function loadIndex(){
@@ -522,14 +530,17 @@ function render(data){
   const _live = _items.filter(x => x.pos && x.pos.left_km != null).length;
   $('#sub').textContent = '航班 + 列车行程追踪 · 实时信号 ' + _live + '/' + _items.length
     + (_live < _items.length ? ' · 其余按计划时刻推算，接机时间不受影响' : ' · 全部航班已捕获');
-  let stampTxt = '生成于 ' + (data.generated || '') + ' · 每 4 分钟自动更新';
+  let stampTxt = '生成于 ' + (data.generated || '') + ' · 云端每 5 分钟自动刷新';
   if (data.generated) {
     let g = String(data.generated).trim();
     if (/^\d{2}-\d{2}\s/.test(g)) g = new Date().getFullYear() + '-' + g;   // 老格式补上日期
     const t = Date.parse(g.replace(' ', 'T') + ':00+08:00');
     if (!isNaN(t)) {
       const lag = Math.round((Date.now() - t) / 60000);
-      if (lag > 12) stampTxt += ' · <span style="color:#b91c1c;font-weight:600">已 ' + lag + ' 分钟未更新，数据可能滞后</span>';
+      if (lag <= 3) stampTxt += ' · <span style="color:#15803d;font-weight:600">'
+        + (lag < 1 ? '刚刚刷新' : lag + ' 分钟前') + '</span>';
+      else if (lag <= 12) stampTxt += ' · ' + lag + ' 分钟前';
+      else stampTxt += ' · <span style="color:#b91c1c;font-weight:600">已 ' + lag + ' 分钟未更新，数据可能滞后</span>';
     }
   }
   $('#stamp').innerHTML = stampTxt;
