@@ -109,7 +109,7 @@ def fetch_snap(points=None):
                 break
             except urllib.error.HTTPError as e:
                 if e.code == 429 and attempt == 0:
-                    time.sleep(4)          # 限流：让一让再试，别硬撞
+                    time.sleep(2)          # 限流：让一让再试，别硬撞（sleep 太久会撑爆单轮时限）
                     continue
                 if attempt == 1:
                     fails += 1
@@ -340,7 +340,7 @@ def main():
     meetings = fl.get('meetings') or {}
     print('清单里 %d 场会议，共 %d 条行程' % (len(meetings), sum(len(v) for v in meetings.values())))
 
-    circles = build_circles(meetings, total=26)
+    circles = build_circles(meetings, total=20)
     print('探测圈 %d 个（主干 10 + 会议机场定向 %d）' % (len(circles), len(circles) - 10))
     snap = fetch_snap(circles)
     if not snap:
