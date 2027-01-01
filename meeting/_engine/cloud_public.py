@@ -425,12 +425,15 @@ def _overdue_min(plan_hm, now):
     """
     s = str(plan_hm or '').strip()
     try:
+        from datetime import timedelta   # 本模块顶部只导入了 datetime 类，不能写 datetime.timedelta
         if len(s) >= 16 and s[4] == '-':
             t = datetime.strptime(s[:16], '%Y-%m-%d %H:%M')
         else:
             t = datetime.strptime(s[-5:], '%H:%M').replace(year=now.year, month=now.month, day=now.day)
-            if (now - t).total_seconds() / 60.0 > 480:
-                t = t + datetime.timedelta(days=1)
+            # 只写时间又落在凌晨 0~6 点、且已过去 8 小时以上，基本只能是「明天这个点」。
+            # 但早上 6 点以后的时刻不能这么翻，否则昨晚的 06:00 会被算成明天 06:00。
+            if t.hour < 6 and (now - t).total_seconds() / 60.0 > 480:
+                t = t + timedelta(days=1)
     except Exception:  # noqa: BLE001
         return None
     return (now - t).total_seconds() / 60.0
