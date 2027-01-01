@@ -1,14 +1,16 @@
 name: meeting-auto
-# 会议看板自动刷新（零密钥名单 + 认证取源版）
+# 会议看板自动刷新（零密钥名单 + 双源取数版）
 # 只读 meeting/_state/flights.json（无姓名的航班清单）+ 公开 ADS-B 位置，
 # 产出 meeting/data/plane_<id>.json 给前端贴姓名用。
 #
 # 2027-01-01 排障结论（别删）：
 #   1) 零密钥版改版时把 env 整段删了 → OpenSky 一直按匿名 400 跑；
-#   2) runners 镜像不自带 cryptography，解 vault 报 ModuleNotFoundError，
-#      而 pip install 只在 job 启动执行一次，循环中生效不了 → 所以 cancel-in-progress 改 true，
-#      让新 run 顶掉旧 run，新环境才会带上依赖；
-#   3) Secret 里的主密码是去掉 VAULT_KEY= 前缀的 29 位，代码已自动补前缀。
+#   2) runners 镜像不自带 cryptography，而 pip install 只在 job 启动执行一次，
+#      循环中生效不了 → cancel-in-progress 已改 true，新 run 顶掉旧 run 才换得上环境；
+#   3) Secret MEETING_VAULT_KEY 存的是去掉 VAULT_KEY= 前缀的 29 位，
+#      vault.bin 是用 39 位整串加密的，代码已自动补前缀；
+#   4) OPENSKY_CLIENT_ID / OPENSKY_CLIENT_SECRET 两个 Secret 从来没建过（0 位），
+#      凭证一直在 vault.bin 里，所以下面只传 MEETING_VAULT_KEY。
 on:
   push:
     paths:
@@ -44,13 +46,10 @@ jobs:
       - name: 循环刷新（约 5 分钟一轮，单次运行 175 分钟）
         env:
           MEETING_VAULT_KEY: ${{ secrets.MEETING_VAULT_KEY }}
-          OPENSKY_CLIENT_ID: ${{ secrets.OPENSKY_CLIENT_ID }}
-          OPENSKY_CLIENT_SECRET: ${{ secrets.OPENSKY_CLIENT_SECRET }}
         run: |
           git config user.name "meeting-bot"
           git config user.email "meeting-bot@users.noreply.github.com"
-          python -c "import cryptography; print('cryptography', cryptography.__version__)"
-          echo "VAULT_KEY ${#MEETING_VAULT_KEY} 位 / OSKY_ID ${#OPENSKY_CLIENT_ID} 位 / OSKY_SECRET ${#OPENSKY_CLIENT_SECRET} 位" > meeting/_state/diag.txt
+          echo "cryptography $(python -c 'import cryptography;print(cryptography.__version__)') / VAULT_KEY ${#MEETING_VAULT_KEY} 位" > meeting/_state/diag.txt
           END=$((SECONDS + 10500))
           round=0
           while [ $SECONDS -lt $END ]; do
@@ -60,7 +59,7 @@ jobs:
             echo "=== 第 $round 轮 $(TZ=Asia/Shanghai date '+%m-%d %H:%M:%S') ==="
             timeout 220 python meeting/_engine/cloud_public.py > meeting/_state/ci.log 2>&1 \
               || echo "本轮脚本异常，见 ci.log"
-            tail -n 8 meeting/_state/ci.log || true
+            tail -n 10 meeting/_state/ci.log || true
             if [ -n "$(git status --porcelain meeting/data meeting/_state)" ]; then
               git add meeting/data meeting/_state
               git commit -q -m "meeting: 自动刷新 $(TZ=Asia/Shanghai date '+%m-%d %H:%M') CST" || true
