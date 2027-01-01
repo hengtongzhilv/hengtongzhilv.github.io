@@ -110,6 +110,9 @@ def _vault_env():
     pw = (os.environ.get('MEETING_VAULT_KEY') or '').strip()
     if not pw:
         return {}
+    # GitHub Secret 里存的是去掉 VAULT_KEY= 前缀的 29 位，而 vault.bin 是用带前缀的
+    # 39 位整串加密的。这里两种都试一次，省得再去改 Secret。
+    pw_tries = [pw] if pw.startswith('VAULT_KEY=') else ['VAULT_KEY=' + pw, pw]
     cands = [os.path.join(os.path.dirname(BASE), 'vault.bin'),
              os.path.join(BASE, 'vault.bin'),
              os.path.join(os.path.dirname(BASE), 'cloud', 'vault.bin'),
@@ -117,22 +120,24 @@ def _vault_env():
     for cand in cands:
         if not os.path.isfile(cand):
             continue
-        try:
-            from cryptography.hazmat.primitives import hashes
-            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-            from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-            blob = json.load(open(cand, 'r', encoding='utf-8'))
-            kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32,
-                             salt=base64.b64decode(blob['salt']),
-                             iterations=blob['iter'])
-            raw = AESGCM(kdf.derive(pw.encode())).decrypt(
-                base64.b64decode(blob['nonce']), base64.b64decode(blob['ct']), b'meeting-vault')
-            files = json.loads(raw.decode('utf-8')).get('files') or {}
-            env = json.loads(files.get('_env.json') or '{}')
-            print('  vault 解开了，取到 %d 个凭证项' % len(env))
-            return env
-        except Exception as e:  # noqa: BLE001
-            print('  ! vault %s 解不开：%s' % (os.path.basename(cand), type(e).__name__))
+        for idx, key_pw in enumerate(pw_tries):
+            try:
+                from cryptography.hazmat.primitives import hashes
+                from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+                from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+                blob = json.load(open(cand, 'r', encoding='utf-8'))
+                kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32,
+                                 salt=base64.b64decode(blob['salt']),
+                                 iterations=blob['iter'])
+                raw = AESGCM(kdf.derive(key_pw.encode())).decrypt(
+                    base64.b64decode(blob['nonce']), base64.b64decode(blob['ct']), b'meeting-vault')
+                files = json.loads(raw.decode('utf-8')).get('files') or {}
+                env = json.loads(files.get('_env.json') or '{}')
+                print('  vault 解开了，取到 %d 个凭证项' % len(env))
+                return env
+            except Exception as e:  # noqa: BLE001
+                if idx == len(pw_tries) - 1:
+                    print('  ! vault %s 解不开：%s' % (os.path.basename(cand), type(e).__name__))
     return {}
 
 
