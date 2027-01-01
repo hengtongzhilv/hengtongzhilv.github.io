@@ -270,7 +270,7 @@ async function mergeLive(p, data){
       // 否则整页会静默退回到解密包里的旧数据，用户看到的就是两天前的状态
       const s = rows[it.r] || vals[idx];
       if (!s) return;
-      ['code','txt','lvl','detail','pos','wx','dwx'].forEach(k => {
+      ['code','txt','lvl','detail','pos','wx','dwx','src'].forEach(k => {
         if (s[k] !== undefined) it[k] = s[k];
       });
       n++;
@@ -485,6 +485,19 @@ function card(i, idx){
   const sub = (i.txt && i.txt !== '在飞' && i.txt !== b[0])
     ? i.txt.replace('预计', '').replace('分钟', '分').replace('小时', 'h').replace('分 分', '分') : '';
   const subTag = sub ? `<span class="tag2">${esc(sub)}</span>` : '';
+  /* 四重判定徽标：让业务经理一眼看出这条结论是哪路证据来的，
+     抓不到实时信号的会挂"按时刻"，不会被当成实时状态去接人 */
+  const EV = {
+    live:  ['实测',   '#065f46', '#d1fae5'],
+    mesh:  ['补网',   '#0e7490', '#cffafe'],
+    chase: ['追机',   '#1d4ed8', '#dbeafe'],
+    plan:  ['按时刻', '#6b7280', '#f3f4f6']
+  };
+  const evTag = (i.src && EV[i.src])
+    ? `<span class="tag2" style="color:${EV[i.src][1]};background:${EV[i.src][2]}" title="${
+        i.src === 'live' ? 'OpenSky 全境实测捕获' : i.src === 'mesh' ? 'adsb.lol 机场圈补网捕获'
+        : i.src === 'chase' ? '按航班号单机追击命中' : '四路均无信号，按计划时刻推算'}">${EV[i.src][0]}</span>`
+    : '';
   const soonTag = (phaseOf(i) === 'soon' && etaMin(i) != null)
     ? `<span class="tag2" style="color:#b45309;background:#fef3c7">约 ${etaMin(i)} 分后落地</span>` : '';
   const vip = isVip(i);
@@ -492,7 +505,7 @@ function card(i, idx){
     <div class="l1"><span class="who"><span class="vstar tap${vip ? ' on' : ''}" onclick="event.stopPropagation();toggleVip(${idx})" title="${vip ? '取消重点嘉宾' : '设为重点嘉宾'}">${vip ? '★' : '☆'}</span><b>${esc(i.name)}</b>
       <span class="fl">${esc(i.flight || '未填')}${d ? ' · ' + esc(d) : ''}</span>
       ${mk ? `<span class="mkflag">${mkLabel(mk)}</span>` : ''}</span>
-      <span class="tgs">${soonTag}${subTag}<span class="tag" style="color:${b[1]};background:${b[2]}">${esc(b[0])}</span></span></div>
+      <span class="tgs">${soonTag}${evTag}${subTag}<span class="tag" style="color:${b[1]};background:${b[2]}">${esc(b[0])}</span></span></div>
     <div class="l2">${esc(i.dep)} → ${esc(i.arr)}</div>
     ${bits.length ? `<div class="meta">${bits.join('')}</div>` : ''}
     ${posLine}${prog}${wxp}${dh}${advLine}
