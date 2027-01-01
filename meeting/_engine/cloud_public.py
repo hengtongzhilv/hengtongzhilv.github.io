@@ -62,6 +62,11 @@ _OSKY_EXP = 0.0
 _OSKY_LEFT = None
 # 本轮实际取源，写进心跳，出问题时一眼看出走的是哪条路
 _SRC = 'unknown'
+# 四重判定用：本轮每个源各自到底看到了哪些航班（按呼号归一化）
+# OpenSky 全境池看得到的记一份，adsb.lol 机场圈补到的另记一份，
+# 两者都查不到才退到"计划时刻"，让前端能标出这条结论的证据等级。
+_OSKY_KEYS = set()
+_ADSB_KEYS = set()
 # 剩余额度低于这个数就跳过 OpenSky，只留给 adsb.lol 兜底。
 # 正常每轮 4 分、288 轮/天共 1152 分，占 4000 的 29%，留 200 分够撑 50 轮。
 OPEN_SKY_MIN_QUOTA = 200
@@ -209,7 +214,9 @@ def fetch_snap(points=None):
 
     最后还有一道 OpenSky 匿名兜底（每天 400 分），只在两个源都空时才走。
     """
-    global _SRC
+    global _SRC, _OSKY_KEYS, _ADSB_KEYS
+    _OSKY_KEYS = set()
+    _ADSB_KEYS = set()
     osky = []
     tok = None
     if _OSKY_LEFT is not None and _OSKY_LEFT < OPEN_SKY_MIN_QUOTA:
@@ -228,6 +235,9 @@ def fetch_snap(points=None):
         k = (s[0] or '').strip().upper() if s else ''
         if k:
             merged[k] = s
+        cs = (s[1] or '').strip().replace(' ', '').upper() if s else ''
+        if cs:
+            _OSKY_KEYS.add(cs)
 
     addb = []
     try:
@@ -241,6 +251,9 @@ def fetch_snap(points=None):
         if k and k not in merged:
             merged[k] = s
             added += 1
+        cs = (s[1] or '').strip().replace(' ', '').upper() if s else ''
+        if cs:
+            _ADSB_KEYS.add(cs)
 
     snap = list(merged.values())
     _SRC = 'opensky+adsb' if (osky and addb) else ('opensky' if osky else ('adsb' if addb else 'anon'))
@@ -469,9 +482,26 @@ def build_one(mid, rows, snap, state_dir):
         if eff >= 2:
             alert += 1
 
+        # ── 四重判定：这条结论是哪一路证据撑起来的 ──────────────────────
+        # live  = OpenSky 全境池实测捕获（最强，位置/高度/地速都是真的）
+        # mesh  = adsb.lol 机场圈补网捕获（强，补的正是全境池最容易漏的进近与地面）
+        # chase = 按航班号单机追击命中（中，只这一架，可信但没横向比对）
+        # plan  = 四路都没信号，按计划时刻推算（弱，必须在页面上标出来）
+        _cs = (P.icao_of(row['航班号']) or '').strip().replace(' ', '').upper()
+        _via = pos.get('via')
+        if _via == 'chase':
+            ev = 'chase'
+        elif _cs and _cs in _OSKY_KEYS:
+            ev = 'live'
+        elif _cs and _cs in _ADSB_KEYS:
+            ev = 'mesh'
+        else:
+            ev = 'plan'
+
         out[x['r']] = {
             'code': code, 'txt': txt, 'lvl': eff,
             'detail': ' · '.join([d for d in detail if d]),
+            'src': ev,
             'pos': pos,
             'wx': ({'city': P.city_key(row['出发地']), 'txt': wxi.get('txt'),
                     't': wxi.get('t')} if wxi else None),
