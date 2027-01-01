@@ -1,11 +1,13 @@
 name: meeting-auto
-# 会议看板自动刷新（零密钥版）
+# 会议看板自动刷新（零密钥名单 + 认证取源版）
 # 只读 meeting/_state/flights.json（无姓名的航班清单）+ 公开 ADS-B 位置，
 # 产出 meeting/data/plane_<id>.json 给前端贴姓名用。
 #
-# 2027-01-01：改版时把 env 整段删了，OpenSky 一直按匿名 400 跑。
-# 已传回 MEETING_VAULT_KEY；cloud_public.py 会自己解 _env.json 取凭证。
-# diag.txt 里会留下一行长度（不打内容），一眼看出 Secret 到底在不在。
+# 2027-01-01 排障结论（别删）：
+#   1) 零密钥版改版时把 env 整段删了 → OpenSky 一直按匿名 400 跑，凭证没被用到；
+#   2) runners 镜像不自带 cryptography，解 vault 会报 ModuleNotFoundError；
+#   3) Secrets 里的 MEETING_VAULT_KEY 与 vault_key.txt 长度不一致，解不开。
+# 已把 env 传回、补装 cryptography；diag.txt 会留下三行长度供核对。
 on:
   push:
     paths:
@@ -34,6 +36,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: 装加密库
+        run: pip install --quiet cryptography
 
       - name: 循环刷新（约 5 分钟一轮，单次运行 175 分钟）
         env:
