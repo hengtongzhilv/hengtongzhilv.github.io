@@ -36,6 +36,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 # 云端 runner 是 UTC。计划时刻全是北京时间，不设这个会把"已过计划起飞 90 分钟"
@@ -94,14 +95,19 @@ def _to_snap(ac):
 
 
 def fetch_snap(points=None):
-    """依次问若干个圆，合并去重成一份快照。全部失败返回空列表。"""
+    """逐个问圆，合并去重成一份快照。全部失败返回空列表。
+
+    关于并发：试过 5 路并发，20 个圆里立刻有 9 个被 429 限流，反而更慢。
+    adsb.lol 对并发很敏感，所以这里保持串行 + 短间隔，靠控制圆数把整轮压在
+    40 秒内，避开 GitHub 单轮 220 秒的硬时限。
+    """
     pts = points or PTS
     seen, fails = {}, 0
     for la, lo in pts:
         url = 'https://api.adsb.lol/v2/point/%s/%s/250' % (la, lo)
         for attempt in range(2):
             try:
-                j = json.loads(_get(url, 22))
+                j = json.loads(_get(url, 18))
                 for a in (j.get('ac') or []):
                     h = a.get('hex')
                     if h and h not in seen:
@@ -109,20 +115,20 @@ def fetch_snap(points=None):
                 break
             except urllib.error.HTTPError as e:
                 if e.code == 429 and attempt == 0:
-                    time.sleep(2)          # 限流：让一让再试，别硬撞（sleep 太久会撑爆单轮时限）
+                    time.sleep(1.5)        # 限流：让一让再试，别硬撞
                     continue
                 if attempt == 1:
                     fails += 1
                     print('  ! 圆 %s/%s 失败 HTTP %s' % (la, lo, e.code))
                 else:
-                    time.sleep(5)
+                    time.sleep(1.5)
             except Exception as e:  # noqa: BLE001
                 if attempt == 1:
                     fails += 1
                     print('  ! 圆 %s/%s 失败 %s' % (la, lo, type(e).__name__))
                 else:
-                    time.sleep(5)
-        time.sleep(0.9)
+                    time.sleep(1.5)
+        time.sleep(0.6)
     snap = [s for s in (_to_snap(a) for a in seen.values()) if s]
     print('  adsb.lol：%d 个圆，去重后 %d 架（失败 %d 个）' % (len(pts), len(snap), fails))
     if snap:
@@ -340,8 +346,18 @@ def main():
     meetings = fl.get('meetings') or {}
     print('清单里 %d 场会议，共 %d 条行程' % (len(meetings), sum(len(v) for v in meetings.values())))
 
-    circles = build_circles(meetings, total=20)
+    circles = build_circles(meetings, total=16)
     print('探测圈 %d 个（主干 10 + 会议机场定向 %d）' % (len(circles), len(circles) - 10))
+    # 心跳先写一次"本轮开始"，万一中途被时限砍掉，前端也能看出云端还活着
+    _hb_path = os.path.join(os.environ.get('MEETING_STATE_DIR') or os.path.join(root, '_state'),
+                            'heartbeat.json')
+    try:
+        os.makedirs(os.path.dirname(_hb_path), exist_ok=True)
+        with open(_hb_path, 'w', encoding='utf-8') as f:
+            json.dump({'ts': datetime.now().strftime('%Y-%m-%d %H:%M'),
+                       'state': '本轮抓取中', 'circles': len(circles)}, f, ensure_ascii=False)
+    except Exception:  # noqa: BLE001
+        pass
     snap = fetch_snap(circles)
     if not snap:
         print('! 一个位置都没拉到，本轮不写文件（保留上一轮数据）')
