@@ -602,14 +602,17 @@ def status_of(row, snap, state, out=None):
             break
 
     cur = None
+    via = None
     if hit:
         cur = {'lat': hit[6], 'lon': hit[5], 'alt': hit[7], 'ground': bool(hit[8]),
                'spd': hit[9], 'hdg': hit[10], 'vr': hit[11]}
+        via = 'snap'
     # OpenSky 快照没匹配到（或整轮空）时，对"已临近/已过计划起飞"的航班做单航班兜底
     if cur is None and icao and dep_t and now > dep_t - timedelta(minutes=10):
         fb = adsblol_callsign(icao)
         if fb:
             cur = fb
+            via = 'chase'
     rec = state.get(icao) or {}
     prev = rec.get('last')
     loop_n = rec.get('loop_n', 0)
@@ -619,6 +622,11 @@ def status_of(row, snap, state, out=None):
         rec['last'] = cur
     rec['loop_n'] = loop_n
     state[icao] = rec
+
+    # 把"哪一路证据撑起了这条结论"透给调用方，前端据此给业务经理标可信度：
+    # snap = 全境快照命中（OpenSky / 机场圈补网），chase = 按航班号单机追到，None = 只有计划时刻
+    if out is not None:
+        out['via'] = via
 
     # 目的地坐标，用来算距离和 ETA
     dest = CITIES.get(city_key(row.get('目的地')))
