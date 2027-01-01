@@ -58,6 +58,13 @@ UA = {'User-Agent': 'Mozilla/5.0 meeting-board'}
 # OpenSky OAuth2 token 缓存：一轮 run 里复用，别每轮都去换票
 _OSKY_TOK = None
 _OSKY_EXP = 0.0
+# 上一轮拿到的剩余额度，写进心跳给前端看，也用来决定下一轮敢不敢再用 OpenSky
+_OSKY_LEFT = None
+# 本轮实际取源，写进心跳，出问题时一眼看出走的是哪条路
+_SRC = 'unknown'
+# 剩余额度低于这个数就跳过 OpenSky，只留给 adsb.lol 兜底。
+# 正常每轮 4 分、288 轮/天共 1152 分，占 4000 的 29%，留 200 分够撑 50 轮。
+OPEN_SKY_MIN_QUOTA = 200
 
 # 覆盖中国主要航线空域的圆心（250NM ≈ 463km）；西部/东北接收站少，覆盖不到属正常。
 # 圆心数量直接决定每轮请求量：24 个时 adsb.lol 开始 429，18 个稳定。
@@ -184,6 +191,11 @@ def opensky_full(token):
         j = json.loads(r.read().decode())
         left = r.headers.get('X-Rate-Limit-Remaining') or '?'
     states = j.get('states') or []
+    global _OSKY_LEFT
+    try:
+        _OSKY_LEFT = int(left)
+    except (TypeError, ValueError):
+        pass
     print('  OpenSky 全境：%d 架（今日剩余额度 %s）' % (len(states), left))
     return states
 
@@ -197,8 +209,14 @@ def fetch_snap(points=None):
 
     最后还有一道 OpenSky 匿名兜底（每天 400 分），只在两个源都空时才走。
     """
+    global _SRC
     osky = []
-    tok = opensky_token()
+    tok = None
+    if _OSKY_LEFT is not None and _OSKY_LEFT < OPEN_SKY_MIN_QUOTA:
+        # 额度快见底了（比如被手动触发多次烧掉），这轮先不用，别把救命额度吃光
+        print('  ! 额度只剩 %s 分，本轮跳过 OpenSky，只用 adsb.lol' % _OSKY_LEFT)
+    else:
+        tok = opensky_token()
     if tok:
         try:
             osky = opensky_full(tok) or []
@@ -225,11 +243,13 @@ def fetch_snap(points=None):
             added += 1
 
     snap = list(merged.values())
+    _SRC = 'opensky+adsb' if (osky and addb) else ('opensky' if osky else ('adsb' if addb else 'anon'))
     print('  合并：OpenSky %d + adsb.lol %d（新增 %d）→ 共 %d 架'
           % (len(osky), len(addb), added, len(snap)))
 
     if not snap:
         print('  ! 两个源都是空，退回 OpenSky 匿名兜底')
+        _SRC = 'anon'
         try:
             snap = P.snapshot()
         except Exception:  # noqa: BLE001
@@ -517,9 +537,10 @@ def main():
         print('  ✓ %s：%d 行，在飞 %d，已落地 %d，待起飞 %d，需关注 %d'
               % (mid, stats['total'], stats['flying'], stats['landed'],
                  stats['waiting'], stats['alert']))
-    # 心跳：让前端能看出云端最后一轮什么时候跑的
+    # 心跳：让前端能看出云端最后一轮什么时候跑的、走的哪条源、额度还剩多少
     with open(os.path.join(state_dir, 'heartbeat.json'), 'w', encoding='utf-8') as f:
-        json.dump({'ts': stamp, 'planes': len(snap), 'circles': len(circles)}, f, ensure_ascii=False)
+        json.dump({'ts': stamp, 'planes': len(snap), 'circles': len(circles),
+                   'src': _SRC, 'quota': _OSKY_LEFT}, f, ensure_ascii=False)
     print('完成：%s' % stamp)
     return 0
 
