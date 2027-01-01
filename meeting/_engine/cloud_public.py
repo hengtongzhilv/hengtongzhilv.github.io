@@ -417,10 +417,20 @@ def merge_near(snap, extra):
 
 
 def _overdue_min(plan_hm, now):
-    """计划时刻（HH:MM）距现在过去了多少分钟；跨零点返回负数，当作没超时"""
+    """计划时刻距现在过去了多少分钟。
+
+    以前只取 HH:MM、再把日期强行替换成今天，于是「明天 00:44 落地」会被算成
+    「今天 00:44 就已过」——红眼航班直接报「已超 1373 分钟」，把客户吓一跳。
+    现在：有日期就用完整日期；只有时间时，若算出比现在早 8 小时以上，按跨零点当作明天。
+    """
+    s = str(plan_hm or '').strip()
     try:
-        t = datetime.strptime(str(plan_hm).strip()[-5:], '%H:%M')
-        t = t.replace(year=now.year, month=now.month, day=now.day)
+        if len(s) >= 16 and s[4] == '-':
+            t = datetime.strptime(s[:16], '%Y-%m-%d %H:%M')
+        else:
+            t = datetime.strptime(s[-5:], '%H:%M').replace(year=now.year, month=now.month, day=now.day)
+            if (now - t).total_seconds() / 60.0 > 480:
+                t = t + datetime.timedelta(days=1)
     except Exception:  # noqa: BLE001
         return None
     return (now - t).total_seconds() / 60.0
@@ -462,10 +472,16 @@ def build_one(mid, rows, snap, state_dir):
             o_arr = _overdue_min(row['计划到达'], now)
             dh = None
             if not seen and code in ('wait', 'late_dep', 'unknown'):
-                if o_arr is not None and o_arr > 40:
+                if o_arr is not None and 40 < o_arr < 720:
                     dh = ('计划 %s 落地，已超 %d 分钟仍无任何信号：大概率延误或备降，'
                           '请电话确认（若航班号无误）' % (row['计划到达'].strip()[-5:], int(o_arr)))
                     lvl = max(lvl, 2)
+                elif o_arr is not None and o_arr >= 720:
+                    # 超过 12 小时还不存在"延误"这种解释了，九成是名单里的日期或航班号写错
+                    dh = ('计划 %s 落地已过 %d 分钟仍无信号，已超出正常延误范围：'
+                          '更可能是名单里的日期或航班号有误，请先核对再判断'
+                          % (row['计划到达'].strip()[-5:], int(o_arr)))
+                    lvl = max(lvl, 1)
                 elif o_dep is not None and o_dep > 75:
                     dh = ('计划 %s 起飞，已过 %d 分钟仍未被捕获：疑似延误，建议致电航司'
                           % (row['计划起飞'].strip()[-5:], int(o_dep)))
@@ -473,6 +489,18 @@ def build_one(mid, rows, snap, state_dir):
                 elif o_dep is not None and o_dep > 35:
                     dh = ('计划 %s 起飞，暂未捕获到信号（也可能只是覆盖盲区），稍后会自动重试'
                           % row['计划起飞'].strip()[-5:])
+            # 位置可能压根不在它声称的航线上（航班号填错，或这架飞机其实在飞别处）。
+            # 实测见过"重庆→天津"却定位在印度上空、距目的地 3607 km 的记录：
+            # 这种时候继续显示距离和推算落地只会误导接机，直接降级成"按计划时刻推算"。
+            lk = pos.get('left_km')
+            if lk is not None and lk > 4500:
+                pos.pop('left_km', None)
+                pos.pop('eta', None)
+                pos.pop('eta_txt', None)
+                detail.append('位置与「%s→%s」这条航线严重不符（距目的地 %d km），'
+                              '请核对航班号；本行不采用该位置，只按计划时刻推算'
+                              % (row['出发地'], row['目的地'], int(lk)))
+                lvl = max(lvl, 1)
             if dh:
                 pos['delay_hint'] = dh
                 detail.append(dh)
