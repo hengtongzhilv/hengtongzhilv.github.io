@@ -93,10 +93,11 @@ def _to_snap(ac):
             lon, lat, alt_m, ground, gs_ms, ac.get('track'), vr_ms]
 
 
-def fetch_snap():
+def fetch_snap(points=None):
     """依次问若干个圆，合并去重成一份快照。全部失败返回空列表。"""
+    pts = points or PTS
     seen, fails = {}, 0
-    for la, lo in PTS:
+    for la, lo in pts:
         url = 'https://api.adsb.lol/v2/point/%s/%s/250' % (la, lo)
         for attempt in range(2):
             try:
@@ -123,7 +124,7 @@ def fetch_snap():
                     time.sleep(5)
         time.sleep(0.9)
     snap = [s for s in (_to_snap(a) for a in seen.values()) if s]
-    print('  adsb.lol：%d 个圆，去重后 %d 架（失败 %d 个）' % (len(PTS), len(snap), fails))
+    print('  adsb.lol：%d 个圆，去重后 %d 架（失败 %d 个）' % (len(pts), len(snap), fails))
     if snap:
         return snap
     # 全挂才退回 OpenSky 匿名（每天 400 额度，只够 100 次，当救命用）
@@ -148,6 +149,40 @@ def collect_airports(meetings):
                         seen.add(key)
                         pts.append((la, lo))
     return pts[:NEAR_MAX_POINTS]
+
+
+def collect_all_airports(meetings):
+    """本轮所有会议涉及的全部起降点（去重、不限量），供定向探测圈用"""
+    pts, seen = [], set()
+    for rows in meetings.values():
+        for x in rows:
+            ck = P.city_key(x.get('d') or '')
+            if ck in P.CITIES:
+                k1 = (round(P.CITIES[ck][0], 1), round(P.CITIES[ck][1], 1))
+                if k1 not in seen:
+                    seen.add(k1); pts.append(k1)
+            ck = P.city_key(x.get('a') or '')
+            if ck in P.CITIES:
+                k2 = (round(P.CITIES[ck][0], 1), round(P.CITIES[ck][1], 1))
+                if k2 not in seen:
+                    seen.add(k2); pts.append(k2)
+    return pts
+
+
+def build_circles(meetings, total=18):
+    """固定主干 + 本次会议机场定向。
+
+    同样是 18 次请求，但把圆挪到真正有飞机的地方：一场会的航班，起降段一定落在
+    起降机场 250NM 内。全国均匀撒点看着"覆盖广"，其实大量请求打在没人飞的空域。
+    主干保留前 10 个（没有会议时也有基线数据），其余名额全给这次会议的机场。
+    """
+    out = list(PTS[:10])
+    for p in collect_all_airports(meetings):
+        if len(out) >= total:
+            break
+        if all(abs(p[0] - q[0]) > 0.4 or abs(p[1] - q[1]) > 0.4 for q in out):
+            out.append(p)
+    return out
 
 
 def fetch_near(points):
@@ -305,7 +340,9 @@ def main():
     meetings = fl.get('meetings') or {}
     print('清单里 %d 场会议，共 %d 条行程' % (len(meetings), sum(len(v) for v in meetings.values())))
 
-    snap = fetch_snap()
+    circles = build_circles(meetings)
+    print('探测圈 %d 个（主干 10 + 会议机场定向 %d）' % (len(circles), len(circles) - 10))
+    snap = fetch_snap(circles)
     if not snap:
         print('! 一个位置都没拉到，本轮不写文件（保留上一轮数据）')
         return 2
