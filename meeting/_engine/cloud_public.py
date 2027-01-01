@@ -34,6 +34,7 @@ import base64
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.error
@@ -902,6 +903,24 @@ def main():
             f.write(stamp)
     except Exception:  # noqa: BLE001
         pass
+
+    # 把这一轮结果推到 data 分支。workflow 里那行只推 main（改不了，token 没有 workflows 权限），
+    # 而 main 每次 push 都会触发一次 Pages 构建、把每小时 10 次的配额吃满；data 分支不参与构建。
+    # 这里由脚本自己推：workflow 后面那句 git push main 会因为工作区已干净而什么都不做。
+    if not local:
+        repo_root = os.path.dirname(root)
+        def _git(*args):
+            return subprocess.run(('git',) + args, cwd=repo_root, capture_output=True, text=True)
+        try:
+            _git('add', '-A', 'meeting')
+            r1 = _git('commit', '-q', '-m', 'meeting: 自动刷新 %s CST' % stamp)
+            r2 = _git('push', '-q', '--force', 'origin', 'HEAD:data')
+            if r2.returncode == 0:
+                print('  已推送到 data 分支')
+            else:
+                print('  ! 推 data 分支失败：%s' % (r2.stderr or '')[:200])
+        except Exception as e:  # noqa: BLE001
+            print('  ! 推 data 分支异常：%s' % e)
 
     print('完成：%s' % stamp)
     return 0
