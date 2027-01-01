@@ -35,6 +35,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -52,6 +53,10 @@ sys.path.insert(0, BASE)
 import project as P  # noqa: E402
 
 UA = {'User-Agent': 'Mozilla/5.0 meeting-board'}
+
+# OpenSky OAuth2 token 缓存：一轮 run 里复用，别每轮都去换票
+_OSKY_TOK = None
+_OSKY_EXP = 0.0
 
 # 覆盖中国主要航线空域的圆心（250NM ≈ 463km）；西部/东北接收站少，覆盖不到属正常。
 # 圆心数量直接决定每轮请求量：24 个时 adsb.lol 开始 429，18 个稳定。
@@ -94,7 +99,67 @@ def _to_snap(ac):
             lon, lat, alt_m, ground, gs_ms, ac.get('track'), vr_ms]
 
 
+def opensky_token():
+    """OpenSky 认证用户得走 OAuth2 换 bearer token。没配密钥就返回 None。
+
+    匿名额度每天 400 分（约 100 次全国大框），认证用户每天 4000 分。
+    5 分钟一轮、一天 288 轮、每轮 4 分 = 1152 分，占 4000 的 29%，充裕。
+    """
+    cid = (os.environ.get('OPENSKY_CLIENT_ID') or '').strip()
+    sec = (os.environ.get('OPENSKY_CLIENT_SECRET') or '').strip()
+    if not cid or not sec:
+        return None
+    global _OSKY_TOK, _OSKY_EXP
+    if _OSKY_TOK and time.time() < _OSKY_EXP - 120:
+        return _OSKY_TOK
+    data = urllib.parse.urlencode({'grant_type': 'client_credentials',
+                                   'client_id': cid, 'client_secret': sec}).encode()
+    try:
+        req = urllib.request.Request(
+            'https://auth.opensky-network.org/auth/realms/opensky-network/'
+            'protocol/openid-connect/token', data=data,
+            headers={'Content-Type': 'application/x-www-form-urlencoded'})
+        with urllib.request.urlopen(req, timeout=25) as r:
+            j = json.loads(r.read().decode())
+        _OSKY_TOK = j.get('access_token')
+        _OSKY_EXP = time.time() + int(j.get('expires_in') or 1800)
+        print('  OpenSky 认证通过（每天 4000 分额度）')
+        return _OSKY_TOK
+    except Exception as e:  # noqa: BLE001
+        print('  ! OpenSky 认证失败 %s，降级匿名' % type(e).__name__)
+        return None
+
+
+def opensky_full(token):
+    """一次拉全国大框，返回 states 数组（与 _to_snap 同格式，直接能用）。"""
+    url = 'https://opensky-network.org/api/states/all?lamin=15&lomin=73&lamax=55&lomax=136'
+    req = urllib.request.Request(url, headers=dict(UA, Authorization='Bearer ' + token))
+    with urllib.request.urlopen(req, timeout=30) as r:
+        j = json.loads(r.read().decode())
+        left = r.headers.get('X-Rate-Limit-Remaining') or '?'
+    states = j.get('states') or []
+    print('  OpenSky 全境：%d 架（今日剩余额度 %s）' % (len(states), left))
+    return states
+
+
 def fetch_snap(points=None):
+    """取一份全量快照。
+
+    优先级：OpenSky 认证源（覆盖最全、每天 4000 分够用）→ adsb.lol 定向圆
+    （免费无限，兜底）→ OpenSky 匿名（每天 400 分，最后救命）。
+    """
+    tok = opensky_token()
+    if tok:
+        try:
+            snap = opensky_full(tok)
+            if snap:
+                return snap
+        except Exception as e:  # noqa: BLE001
+            print('  ! OpenSky 认证源失败 %s，转 adsb.lol' % type(e).__name__)
+    return _fetch_adsblol(points)
+
+
+def _fetch_adsblol(points=None):
     """逐个问圆，合并去重成一份快照。全部失败返回空列表。
 
     关于并发：试过 5 路并发，20 个圆里立刻有 9 个被 429 限流，反而更慢。
