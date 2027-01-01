@@ -178,7 +178,7 @@ padding:4.5px 10px;font-size:11.5px;cursor:pointer;line-height:1.4}
     <div id="intro">
       <div class="feat">
         <div><div class="h"><span class="ic">✈️</span><b>实时位置</b></div>
-          <span class="ds">航班的高度、地速、距目的地、推算落地时间；列车按计划时刻推算进度。每 4 分钟刷新一次。</span></div>
+          <span class="ds">航班的高度、地速、距目的地、推算落地时间；列车按计划时刻推算进度。云端每 5 分钟抓一轮，12 分钟内必有新数据落盘。</span></div>
         <div><div class="h"><span class="ic">⏰</span><b>延误与天气</b></div>
           <span class="ds">起飞延误、长时间无信号、出发城市降雨，该关注的自动置顶并标红。</span></div>
         <div><div class="h"><span class="ic">🔐</span><b>只有你能进</b></div>
@@ -699,7 +699,9 @@ function render(data){
   const _live = _items.filter(x => x.pos && x.pos.left_km != null).length;
   $('#sub').textContent = '航班 + 列车行程追踪 · 实时信号 ' + _live + '/' + _items.length
     + (_live < _items.length ? ' · 其余按计划时刻推算，接机时间不受影响' : ' · 全部航班已捕获');
-  let stampTxt = '生成于 ' + (data.generated || '') + ' · 云端每 5 分钟自动刷新';
+  // 云端是每 5 分钟抓一轮、但落盘节流到 12 分钟一次（Pages 每小时只给约 10 次构建），
+  // 所以正常延迟就在 12 分钟上下，判"数据滞后"的线放到 15 分钟，别天天空报警。
+  let stampTxt = '生成于 ' + (data.generated || '') + ' · 云端每 5 分钟抓一轮，12 分钟内必落盘';
   if (data.generated) {
     let g = String(data.generated).trim();
     if (/^\d{2}-\d{2}\s/.test(g)) g = new Date().getFullYear() + '-' + g;   // 老格式补上日期
@@ -708,7 +710,7 @@ function render(data){
       const lag = Math.round((Date.now() - t) / 60000);
       if (lag <= 3) stampTxt += ' · <span style="color:#15803d;font-weight:600">'
         + (lag < 1 ? '刚刚刷新' : lag + ' 分钟前') + '</span>';
-      else if (lag <= 12) stampTxt += ' · ' + lag + ' 分钟前';
+      else if (lag <= 15) stampTxt += ' · ' + lag + ' 分钟前';
       else stampTxt += ' · <span style="color:#b91c1c;font-weight:600">已 ' + lag + ' 分钟未更新，数据可能滞后</span>';
     }
   }
