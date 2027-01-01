@@ -814,11 +814,18 @@ async function find(){
 }
 
 async function resume(){
-  const m = location.hash.match(/^#\/p\/(.+)$/);
+  // 支持 #/p/<id>?n=<会议名>：名称只在这一跳的地址栏里传给本机，绝不发给服务器
+  const m = location.hash.match(/^#\/p\/([^?]+)(?:\?(.*))?$/);
   if (!m) return;
+  const id = m[1];
+  let nmHint = '';
+  try { nmHint = new URLSearchParams(m[2] || '').get('n') || ''; } catch (e) {}
   await loadIndex();
-  const p = (IDX.projects || []).find(x => x.id === m[1]);
-  if (!p) return;
+  const p = (IDX.projects || []).find(x => x.id === id);
+  if (!p) {
+    if (nmHint) { const q = $('#q'); if (q) q.value = nmHint; }
+    return;
+  }
   let k = null, nm = '';
   try { k = sessionStorage.getItem('k_' + p.id); } catch (e) {}
   if (!k) {
@@ -828,8 +835,11 @@ async function resume(){
   if (!k) {
     $('#mine').innerHTML = '';
     drawMine();
-    $('#result').innerHTML = `<div class="card"><h2>请先输入一次密钥</h2>
-      <p>这台设备还没记住这场会议。请在首页输入会议完整名称，再输入 8 位密钥；之后这台设备点链接就能直接进。</p></div>`;
+    const q = $('#q');
+    if (q && nmHint) q.value = nmHint;
+    $('#result').innerHTML = `<div class="card"><h2>这一步只差密钥</h2>
+      <p>${nmHint ? '会议名称已经帮你填好了，' : ''}请在首页输入这个会议的全称（若名称不对请按主办方口径改），再输入顾问给你的 8 位密钥。这台设备记住一次后，以后点链接直接进。</p></div>`;
+    if (nmHint) { const r = $('#result'); if (r) r.scrollIntoView({block:'center'}); }
     return;
   }
   try {
