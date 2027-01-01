@@ -31,6 +31,7 @@ N 分钟仍未被任何接收机看到"，让接机的人知道该不该打电�
     python cloud_public.py --local        # 本机试跑，不推送
 """
 import base64
+import hashlib
 import json
 import os
 import sys
@@ -46,8 +47,12 @@ from datetime import datetime
 os.environ['TZ'] = 'Asia/Shanghai'
 try:
     time.tzset()
-except Exception:  # noqa: BLE001  Windows 没有 tzset，本机本来就是 CST
-    pass
+except Exception:  # noqa: BLE001
+    # Windows 没有 tzset。而有的 Python 在 Windows 上会把 TZ 当成 UTC 来处理，
+    # 结果本机（本来就是 CST）跑出来的时间戳反而慢 8 小时，推上线就显示成
+    # 上午 11 点而不是晚上 7 点。系统时区既然已经是 CST，就把 TZ 撤掉，
+    # 让 datetime.now() 走系统时区，跨平台才对得上。
+    os.environ.pop('TZ', None)
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE)
@@ -112,12 +117,13 @@ def _to_snap(ac):
             lon, lat, alt_m, ground, gs_ms, ac.get('track'), vr_ms]
 
 
-def _vault_env():
-    """env 里没有 OpenSky 凭证时，用主密码解 meeting/vault.bin 里的 _env.json。
+def _vault_files():
+    """解 vault.bin，返回里面的全部文件（不只 _env.json）。
 
     2026-12-31 那次把架构改成"零密钥版"，顺手把 workflow 里传凭证的 env 一起删了，
     结果 OpenSky 一直按匿名 400 跑（凭证其实一直躺在 vault.bin 里没消失）。
-    这里补一条回退：只要 MEETING_VAULT_KEY 在，就能把凭证捞出来。
+    这里做统一入口：凭证、名单 CSV、会议密钥都从同一个保险箱取，
+    云端因此有能力自己重建名单和加密包，不必再等本地跑 publish2.py。
     """
     pw = (os.environ.get('MEETING_VAULT_KEY') or '').strip()
     if not pw:
@@ -144,13 +150,20 @@ def _vault_env():
                 raw = AESGCM(kdf.derive(key_pw.encode())).decrypt(
                     base64.b64decode(blob['nonce']), base64.b64decode(blob['ct']), b'meeting-vault')
                 files = json.loads(raw.decode('utf-8')).get('files') or {}
-                env = json.loads(files.get('_env.json') or '{}')
-                print('  vault 解开了，取到 %d 个凭证项' % len(env))
-                return env
+                print('  vault 解开了，里面 %d 个文件' % len(files))
+                return files
             except Exception as e:  # noqa: BLE001
                 if idx == len(pw_tries) - 1:
                     print('  ! vault %s 解不开：%s' % (os.path.basename(cand), type(e).__name__))
     return {}
+
+
+def _vault_env():
+    """拿 OpenSky 凭证；vault 解不开时返回空，退回匿名额度。"""
+    env = json.loads(_vault_files().get('_env.json') or '{}')
+    if env:
+        print('  vault 里取到 %d 个凭证项' % len(env))
+    return env
 
 
 def opensky_token():
@@ -273,14 +286,17 @@ def fetch_snap(points=None):
 def _fetch_adsblol(points=None):
     """逐个问圆，合并去重成一份快照。全部失败返回空列表。
 
-    关于并发：试过 5 路并发，20 个圆里立刻有 9 个被 429 限流，反而更慢。
-    adsb.lol 对并发很敏感，所以这里保持串行 + 短间隔，靠控制圆数把整轮压在
-    40 秒内，避开 GitHub 单轮 220 秒的硬时限。
+    关于节奏：adsb.lol 免费接口是每秒 1 次，早先按 0.6 秒一问（1.67 次/秒）跑，
+    实测整轮 16 个圆全部 429，补网这一路直接被打掉，"四重判定"里的 mesh 永远拿不到值。
+    现在压到 1.3 秒一问（约 0.77 次/秒），并按连续限流熔断：连着 3 个圆被拒，
+    说明这个出口 IP 已经被限，继续撞只会白耗 GitHub 单轮 220 秒的时限，
+    直接收工，用已经拿到的部分。
     """
     pts = points or PTS
-    seen, fails = {}, 0
+    seen, fails, streak = {}, 0, 0
     for la, lo in pts:
         url = 'https://api.adsb.lol/v2/point/%s/%s/250' % (la, lo)
+        ok = False
         for attempt in range(2):
             try:
                 j = json.loads(_get(url, 18))
@@ -288,23 +304,28 @@ def _fetch_adsblol(points=None):
                     h = a.get('hex')
                     if h and h not in seen:
                         seen[h] = a
+                ok = True
                 break
             except urllib.error.HTTPError as e:
                 if e.code == 429 and attempt == 0:
-                    time.sleep(1.5)        # 限流：让一让再试，别硬撞
+                    time.sleep(3.0)        # 限流：让一让再试，别硬撞
                     continue
                 if attempt == 1:
                     fails += 1
                     print('  ! 圆 %s/%s 失败 HTTP %s' % (la, lo, e.code))
                 else:
-                    time.sleep(1.5)
+                    time.sleep(3.0)
             except Exception as e:  # noqa: BLE001
                 if attempt == 1:
                     fails += 1
                     print('  ! 圆 %s/%s 失败 %s' % (la, lo, type(e).__name__))
                 else:
-                    time.sleep(1.5)
-        time.sleep(0.6)
+                    time.sleep(3.0)
+        streak = 0 if ok else streak + 1
+        if streak >= 3:
+            print('  ! adsb.lol 连续 %d 个圆被限流，本轮提前收工（已拿 %d 架）' % (streak, len(seen)))
+            break
+        time.sleep(1.3)
     snap = [s for s in (_to_snap(a) for a in seen.values()) if s]
     print('  adsb.lol：%d 个圆，去重后 %d 架（失败 %d 个）' % (len(pts), len(snap), fails))
     return snap
@@ -518,13 +539,211 @@ def build_one(mid, rows, snap, state_dir):
     return out, stats
 
 
+def _norm_name(s):
+    """会议名归一化，必须和前端 hashName 完全一致，否则首页搜不到。"""
+    import unicodedata
+    return unicodedata.normalize('NFKC', s or '').replace(' ', '').replace('\u3000', '').lower()
+
+
+def _parse_secrets(files):
+    """保险箱里的 会议密钥.txt：每行 名称|密钥|会议id|salt|迭代次数。"""
+    out = {}
+    for line in (files.get('会议密钥.txt') or '').splitlines():
+        line = line.strip()
+        if not line or line.count('|') < 4:
+            continue
+        parts = [x.strip() for x in line.split('|')]
+        try:
+            out[parts[0]] = (parts[2], parts[1], parts[3], int(parts[4]))
+        except (ValueError, IndexError):
+            continue
+    return out
+
+
+def _parse_list_csv(text):
+    """解析项目名单 CSV：姓名,VIP,航班号,出发地,目的地,计划起飞,计划到达,备注"""
+    lines = [l for l in (text or '').replace('\r', '').split('\n') if l.strip()]
+    if len(lines) < 2:
+        return []
+    head = [h.strip().lstrip('\ufeff') for h in lines[0].split(',')]
+    col = {h: i for i, h in enumerate(head)}
+    need = ('姓名', '航班号', '出发地', '目的地', '计划起飞', '计划到达')
+    if not all(k in col for k in need):
+        print('  ! 名单表头不认识：%s' % head)
+        return []
+    rows = []
+    for ln in lines[1:]:
+        cell = ln.split(',')
+        if len(cell) < len(head):
+            cell += [''] * (len(head) - len(cell))
+
+        def g(k):
+            i = col.get(k)
+            return cell[i].strip() if i is not None and i < len(cell) else ''
+
+        if not g('航班号'):
+            continue
+        rows.append({'name': g('姓名'), 'vip': 1 if g('VIP') in ('1', '是', 'VIP', 'Y', 'y') else 0,
+                     'flight': g('航班号'), 'dep': g('出发地'), 'arr': g('目的地'),
+                     'dep_t': g('计划起飞'), 'arr_t': g('计划到达'), 'note': g('备注')})
+    return rows
+
+
+def _all_past(rows):
+    """名单里最晚的计划起飞日期是否早于今天。用于标记"这场会已经走完了"。"""
+    today = datetime.now().strftime('%Y-%m-%d')
+    days = [(r.get('dep_t') or '')[:10] for r in rows if (r.get('dep_t') or '')[:10]]
+    return bool(days) and max(days) < today
+
+
+def _is_train(flight):
+    """车次形如 G1234（单段字母+纯数字）；航班号是两三个字母+数字。
+    判不出来的按航班处理（航班更常见，误判成火车会少算位置）。"""
+    f = (flight or '').strip().upper()
+    if not f:
+        return False
+    return f[0] in ('G', 'D', 'C', 'Z', 'T', 'K') and f[1:].isdigit()
+
+
+def rebuild_list(stamp, fl_path, data_dir):
+    """从保险箱里的名单 CSV 重建【无姓名清单】和【首页索引】。
+
+    这两份文件以前只有本地 publish2.py 会生成，云端从不碰；本地一停，线上名单就
+    冻在最后一次发布的那天。实测冻了两天多，用户点进去看到的是两天前的航班，
+    自然会认为"数据不实时"——真实原因是名单没跟上，不是状态没刷新。
+    vault 里本来就存着全部 CSV 和会议密钥，云端完全有能力自己重建，这里补上。
+    """
+    files = _vault_files()
+    secrets = _parse_secrets(files)
+    if not secrets:
+        print('  保险箱里没有会议密钥，跳过名单重建（沿用现有清单）')
+        return 0
+
+    fl = {}
+    if os.path.isfile(fl_path):
+        try:
+            fl = json.load(open(fl_path, 'r', encoding='utf-8'))
+        except (ValueError, OSError):
+            fl = {}
+    meetings = fl.get('meetings') or {}
+
+    idx_path = os.path.join(data_dir, 'index.json')
+    idx = {}
+    if os.path.isfile(idx_path):
+        try:
+            idx = json.load(open(idx_path, 'r', encoding='utf-8'))
+        except (ValueError, OSError):
+            idx = {}
+    projects = [p for p in (idx.get('projects') or []) if isinstance(p, dict)]
+    by_id = {p.get('id'): p for p in projects}
+
+    hit = 0
+    for name, (pid, _secret, salt, it) in secrets.items():
+        rows = _parse_list_csv(files.get('项目/%s.csv' % name))
+        if not rows:
+            continue
+        meetings[pid] = [{'r': '%02d' % (i + 1), 'f': r['flight'], 'd': r['dep'], 'a': r['arr'],
+                          'sd': r['dep_t'], 'sa': r['arr_t'], 'vip': r['vip']}
+                         for i, r in enumerate(rows)]
+        proj = by_id.get(pid)
+        if proj is None:
+            proj = {'id': pid}
+            projects.append(proj)
+        proj.update({'h': hashlib.sha256(_norm_name(name).encode()).hexdigest()[:24],
+                     'id': pid, 'salt': salt, 'iter': it, 'updated': stamp})
+        hit += 1
+
+    fl['meetings'] = meetings
+    fl['updated'] = stamp
+    idx['projects'] = projects
+    idx['updated'] = stamp
+    with open(fl_path, 'w', encoding='utf-8') as f:
+        json.dump(fl, f, ensure_ascii=False, indent=1)
+    with open(idx_path, 'w', encoding='utf-8') as f:
+        json.dump(idx, f, ensure_ascii=False, indent=1)
+    print('  名单已从保险箱重建：%d 场会 / %d 条行程' % (hit, sum(len(v) for v in meetings.values())))
+    return hit
+
+
+def seal_payloads(stamp, meetings, data_dir):
+    """用本轮算出的状态，把每场会议重新封成加密包。
+
+    骨架（姓名、航班、计划时刻）取自保险箱里的 CSV，状态取自本轮的 plane_<id>.json。
+    过去加密包只有本地能生成，于是"页面上的名单永远是最后一次本地发布的样子"，
+    这是用户反复说"点进去不是实时"的根因之一。现在云端自建，闭环。
+    """
+    files = _vault_files()
+    secrets = _parse_secrets(files)
+    if not secrets:
+        return 0
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    made = 0
+    for name, (pid, secret, salt, it) in secrets.items():
+        rows = _parse_list_csv(files.get('项目/%s.csv' % name))
+        if not rows or pid not in meetings:
+            continue
+        plane_rows = {}
+        stats = {}
+        try:
+            doc = json.load(open(os.path.join(data_dir, 'plane_%s.json' % pid), 'r', encoding='utf-8'))
+            plane_rows = doc.get('rows') or {}
+            stats = doc.get('stats') or {}
+        except (ValueError, OSError):
+            pass
+        items = []
+        for i, r in enumerate(rows):
+            rk = '%02d' % (i + 1)
+            s = plane_rows.get(rk) or {}
+            items.append({
+                'r': rk, 'name': r['name'], 'flight': r['flight'],
+                'dep': r['dep'], 'arr': r['arr'],
+                'dep_t': r['dep_t'], 'arr_t': r['arr_t'],
+                'note': r['note'], 'vip': r['vip'],
+                'code': s.get('code') or 'wait',
+                'txt': s.get('txt') or '待航班数据',
+                'lvl': s.get('lvl', 0), 'detail': s.get('detail') or '',
+                'day': (r['dep_t'] or '')[:10],
+                'train': 1 if _is_train(r['flight']) else 0,
+            })
+        payload = {'name': name, 'generated': stamp,
+                   'stats': stats or {'total': len(items), 'flying': 0, 'landed': 0,
+                                      'waiting': len(items), 'alert': 0},
+                   # 全部行程的日期都早于今天时，这场会其实已经走完了。
+                   # 加密包每轮都会被重封（时间戳是新的），如果不标出来，
+                   # 业务经理会以为这是一场还在进行的会，看到满屏"已落地"反而困惑。
+                   'ended': 1 if _all_past(rows) else 0,
+                   'items': items}
+        key = hashlib.pbkdf2_hmac('sha256', secret.encode(), base64.b64decode(salt), it, 32)
+        nonce = os.urandom(12)
+        ct = AESGCM(key).encrypt(nonce, json.dumps(payload, ensure_ascii=False).encode('utf-8'),
+                                 pid.encode())
+        with open(os.path.join(data_dir, '%s.json' % pid), 'w', encoding='utf-8') as f:
+            json.dump({'ct': base64.b64encode(nonce + ct).decode()}, f, ensure_ascii=False)
+        made += 1
+    print('  加密包已重建：%d 份' % made)
+    return made
+
+
 def main():
     local = '--local' in sys.argv
     root = os.path.dirname(BASE) if os.path.basename(BASE) == '_engine' else BASE
-    src = os.path.join(root, '_state', 'flights.json')
-    if not os.path.exists(src):
-        src = os.path.join(os.environ.get('MEETING_STATE_DIR') or os.path.join(root, '_state'),
-                           'flights.json')
+    data_dir = os.environ.get('MEETING_DATA_DIR') or os.path.join(root, 'data')
+    state_dir = os.environ.get('MEETING_STATE_DIR') or os.path.join(root, '_state')
+    os.makedirs(data_dir, exist_ok=True)
+    os.makedirs(state_dir, exist_ok=True)
+    stamp = datetime.now().strftime('%Y-%m-%d %H:%M')
+    src = os.path.join(state_dir, 'flights.json')
+
+    # ① 名单先行：从保险箱里的 CSV 重建「无姓名清单 + 首页索引」。
+    # 这一步以前只有本地 publish2.py 会做，云端从不碰，所以本地一停，线上名单就
+    # 一直停在最后一次发布的那天——用户点进去看到两天前的航班，就以为系统不实时。
+    # 现在云端自己重建，本地不跑也不会过期。
+    try:
+        rebuild_list(stamp, src, data_dir)
+    except Exception as e:  # noqa: BLE001
+        print('  ! 名单重建失败 %s: %s' % (type(e).__name__, e))
+
     if not os.path.exists(src):
         print('! 缺少无姓名航班清单 flights.json，先在本机构建并推送')
         return 1
@@ -552,11 +771,6 @@ def main():
     # 原来这里还有一道 45NM 机场小圆补查。实测大圈已经完全包住小圈（新增 0 架），
     # 那 8 次请求纯属浪费，已经折算进上面的定向大圆（total 18 → 26）。
 
-    data_dir = os.environ.get('MEETING_DATA_DIR') or os.path.join(root, 'data')
-    state_dir = os.environ.get('MEETING_STATE_DIR') or os.path.join(root, '_state')
-    os.makedirs(data_dir, exist_ok=True)
-    os.makedirs(state_dir, exist_ok=True)
-    stamp = datetime.now().strftime('%Y-%m-%d %H:%M')
     for mid, rows in meetings.items():
         if not rows:
             continue
@@ -567,6 +781,14 @@ def main():
         print('  ✓ %s：%d 行，在飞 %d，已落地 %d，待起飞 %d，需关注 %d'
               % (mid, stats['total'], stats['flying'], stats['landed'],
                  stats['waiting'], stats['alert']))
+
+    # ② 状态算完了，回头把每场重新封成加密包：
+    # 骨架用保险箱里的名单，状态用刚写出去的 plane，两边合起来才是用户在页面上看到的表。
+    try:
+        seal_payloads(stamp, meetings, data_dir)
+    except Exception as e:  # noqa: BLE001
+        print('  ! 加密包重建失败 %s: %s' % (type(e).__name__, e))
+
     # 心跳：让前端能看出云端最后一轮什么时候跑的、走的哪条源、额度还剩多少
     with open(os.path.join(state_dir, 'heartbeat.json'), 'w', encoding='utf-8') as f:
         json.dump({'ts': stamp, 'planes': len(snap), 'circles': len(circles),
