@@ -220,22 +220,31 @@ def build_one(mid, rows, snap, state_dir):
             detail = [str(detail)] if detail else []
 
         # ── 延误推断：抓不到位置时，"没看到"本身也是信息 ──────────────────
-        # 正常准点的航班，起飞那几分钟几乎一定落在机场周边的小圆里（高度低、离
-        # 接收站近）。如果过了计划时刻半小时还一次没被看到，大概率就是没走成。
+        # 分三档，越界越硬：
+        #   · 过计划起飞 35~75 分钟还没信号  → 弱提示（可能只是覆盖盲区）
+        #   · 过计划起飞 75 分钟以上还没信号 → 疑似延误，建议致电
+        #   · 过了计划落地 40 分钟还没信号   → 大概率延误/备降（准点航班此时必然已被
+        #     机场周边小圆捕获），这条最可靠
         if not P.is_train(row['航班号']):
             seen = pos.get('left_km') is not None or pos.get('eta') is not None
-            over_dep = _overdue_min(row['计划起飞'], now)
-            if code in ('wait', 'late_dep') and over_dep is not None and over_dep > 35:
-                hh = row['计划起飞'].strip()[-5:]
-                pos['delay_hint'] = '计划 %s 起飞，已过 %d 分钟仍未被任何接收机看到，疑似延误' % (
-                    hh, int(over_dep))
-                detail.append(pos['delay_hint'])
-                lvl = max(lvl, 2)
-            elif code == 'flying' and not seen and over_dep is not None and over_dep > 45:
-                hh = row['计划起飞'].strip()[-5:]
-                pos['delay_hint'] = '计划 %s 起飞，%d 分钟过去仍未捕获到空中信号，实际时间待确认' % (
-                    hh, int(over_dep))
-                detail.append(pos['delay_hint'])
+            o_dep = _overdue_min(row['计划起飞'], now)
+            o_arr = _overdue_min(row['计划到达'], now)
+            dh = None
+            if not seen and code in ('wait', 'late_dep', 'unknown'):
+                if o_arr is not None and o_arr > 40:
+                    dh = ('计划 %s 落地，已超 %d 分钟仍无任何信号：大概率延误或备降，'
+                          '请电话确认（若航班号无误）' % (row['计划到达'].strip()[-5:], int(o_arr)))
+                    lvl = max(lvl, 2)
+                elif o_dep is not None and o_dep > 75:
+                    dh = ('计划 %s 起飞，已过 %d 分钟仍未被捕获：疑似延误，建议致电航司'
+                          % (row['计划起飞'].strip()[-5:], int(o_dep)))
+                    lvl = max(lvl, 2)
+                elif o_dep is not None and o_dep > 35:
+                    dh = ('计划 %s 起飞，暂未捕获到信号（也可能只是覆盖盲区），稍后会自动重试'
+                          % row['计划起飞'].strip()[-5:])
+            if dh:
+                pos['delay_hint'] = dh
+                detail.append(dh)
 
         # 天气：只对还在路上/未起飞的查，已落地的不花这次请求
         wxi = awx = None
