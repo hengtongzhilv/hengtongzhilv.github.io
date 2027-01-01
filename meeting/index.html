@@ -820,6 +820,7 @@ async function find(){
   showLock(name, p);
 }
 
+let USER_ACTED = false;   // 用户一旦自己点了查找或按了回车，就不再让首页的自动提示把结果盖掉
 async function resume(){
   // 支持 #/p/<id>?n=<会议名>：名称只在这一跳的地址栏里传给本机，绝不发给服务器
   const m = location.hash.match(/^#\/p\/([^?]+)(?:\?(.*))?$/);
@@ -830,7 +831,7 @@ async function resume(){
   await loadIndex();
   const p = (IDX.projects || []).find(x => x.id === id);
   if (!p) {
-    if (nmHint) { const q = $('#q'); if (q) q.value = nmHint; }
+    if (nmHint && !USER_ACTED) { const q = $('#q'); if (q) q.value = nmHint; }
     return;
   }
   let k = null, nm = '';
@@ -840,6 +841,7 @@ async function resume(){
     if (u) { k = u.k; nm = u.n || ''; }
   }
   if (!k) {
+    if (USER_ACTED) return;   // 用户已经自己点了查找，别用自己的提示把他刚出来的结果盖掉
     $('#mine').innerHTML = '';
     drawMine();
     const q = $('#q');
@@ -856,8 +858,9 @@ async function resume(){
   } catch (e) { history.replaceState(null, '', window.location.pathname); }
 }
 
-$('#find').onclick = find;
-$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') find(); });
+function userFind(){ USER_ACTED = true; find(); }
+$('#find').onclick = userFind;
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') userFind(); });
 /* 几百人的大会，靠搜才能找到人；边打边筛，不用按回车 */
 $('#q2').addEventListener('input', e => {
   SEARCH = e.target.value.trim().toLowerCase();
