@@ -147,6 +147,14 @@ padding:4.5px 10px;font-size:11.5px;cursor:pointer;line-height:1.4}
 .row.done{opacity:.75;background:#fcfdfd}
 .row.done .who b{color:#64748b}
 .mkflag{font-size:11.5px;color:#15803d;background:#dcfce7;border-radius:999px;padding:2px 8px;margin-left:6px;font-weight:500}
+.mkby{font-style:normal;font-weight:400;font-size:11px;opacity:.62;margin-left:4px;color:#15803d}
+.costat{font-size:12px;color:#6b7280;padding:2px 14px 8px}
+.costat:empty{display:none}
+.collabbox{padding:12px 14px;font-size:12px;color:#6b7280;line-height:1.7}
+.collabbox b{color:#1e3a5f}
+.collabbox input{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #d1d5db;border-radius:9px;font-size:12px;margin-top:6px;outline:none}
+.collabbox input:focus{border-color:#1e3a5f}
+.collabbox .cbtn{display:inline-block;margin-top:8px;color:#1e3a5f;font-weight:600;cursor:pointer}
 .hide{display:none}
 </style>
 </head>
@@ -165,6 +173,7 @@ padding:4.5px 10px;font-size:11.5px;cursor:pointer;line-height:1.4}
     </div>
     <div class="hint">会议名称不公开，需输入主办方全称（含年份、场次，如「2027 华北医学会年会」）。<br>名称匹配后，请输入差旅顾问提供的 8 位访问密钥。</div>
     <div id="mine"></div>
+    <div id="collab" class="collabbox"></div>
     <div id="result"></div>
     <div id="intro">
       <div class="feat">
@@ -196,6 +205,7 @@ padding:4.5px 10px;font-size:11.5px;cursor:pointer;line-height:1.4}
   <div class="wrap">
     <div class="sbox"><input id="q2" type="search" placeholder="搜姓名 / 航班号 / 城市" autocomplete="off"><a id="qclr">清除</a></div>
     <div class="bar"><span id="stamp"></span><a id="reload">立即刷新</a></div>
+    <div id="costat" class="costat"></div>
     <div id="rows"></div>
     <div class="ft"><a id="exit" style="color:#1e3a5f;cursor:pointer">← 退出并返回</a></div>
   </div>
@@ -294,6 +304,7 @@ function startTimer(){
       render(r.data);
     } catch (e) {}
   }, 240000);
+  coStart();   // 进会议就挂上协作同步：20 秒一轮，没配协作地址时自动休眠
 }
 
 const esc = s => (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -362,6 +373,129 @@ function setMk(name, v){
   try { if (v) localStorage.setItem(mkKey(name), v); else localStorage.removeItem(mkKey(name)); } catch(e){}
 }
 function mkLabel(v){ const m = MKS.find(x => x[0] === v); return m ? m[1] : ''; }
+
+/* ── 协作同步 ────────────────────────────────────────────────
+   业务经理不注册账号也能协作。做法：
+   · 频道名 = 会议 id + 密钥 的哈希，猜不到，等于密码
+   · 内容用会议密钥 AES-GCM 加密后上传，后端看到的只是乱码
+   · 后端只是一个能自己定 CORS 的极薄转发（Cloudflare Worker + KV，免费）
+   没填协作地址时整段自动休眠，退回原来的单机模式，不影响任何现有功能。 */
+const CO_BASE = 'collab_base', CO_NICK = 'collab_nick';
+let CO_CTX = {}, CO_TIMER = null;
+
+function coBase(){ try { return (localStorage.getItem(CO_BASE) || '').replace(/\/+$/, ''); } catch(e){ return ''; } }
+function coSetBase(v){ try { v ? localStorage.setItem(CO_BASE, v) : localStorage.removeItem(CO_BASE); } catch(e){} }
+
+async function coCtx(){
+  if (CO_CTX.key) return CO_CTX;
+  const enc = new TextEncoder();
+  const km = await crypto.subtle.importKey('raw', enc.encode(KEY), 'PBKDF2', false, ['deriveKey']);
+  CO_CTX.key = await crypto.subtle.deriveKey(
+    { name:'PBKDF2', salt: enc.encode('collab|' + PROJ.id), iterations: 20000, hash:'SHA-256' },
+    km, { name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']);
+  const h = await crypto.subtle.digest('SHA-256', enc.encode('htc|' + PROJ.id + '|' + KEY));
+  CO_CTX.topic = Array.prototype.slice.call(new Uint8Array(h), 0, 12)
+    .map(function(b){ return ('0' + b.toString(16)).slice(-2); }).join('');
+  return CO_CTX;
+}
+async function coSeal(o){
+  const c = await coCtx();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, c.key,
+    new TextEncoder().encode(JSON.stringify(o)));
+  const b = new Uint8Array(12 + ct.byteLength); b.set(iv); b.set(new Uint8Array(ct), 12);
+  let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return btoa(s);
+}
+async function coOpen(str){
+  const c = await coCtx();
+  const raw = Uint8Array.from(atob(str), function(x){ return x.charCodeAt(0); });
+  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv: raw.slice(0,12)}, c.key, raw.slice(12));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+function coNick(want){
+  let n = ''; try { n = localStorage.getItem(CO_NICK) || ''; } catch(e){}
+  if (!n && want) {
+    n = (prompt('填个名字，同事才知道是谁标的（只存本机，不用注册）') || '').trim().slice(0,8) || '同事';
+    try { localStorage.setItem(CO_NICK, n); } catch(e){}
+  }
+  return n || '同事';
+}
+
+function mkMetaKey(n){ return 'com_' + (PROJ ? PROJ.id : 'x') + '_' + n; }
+function setMkMeta(n, w, t){ try { localStorage.setItem(mkMetaKey(n), JSON.stringify({w:w||'', t:t||Date.now()})); } catch(e){} }
+function getMkMeta(n){ try { return JSON.parse(localStorage.getItem(mkMetaKey(n)) || 'null'); } catch(e){ return null; } }
+function mkBy(n){
+  const m = getMkMeta(n); if (!m || !m.w) return '';
+  const d = new Date(m.t || Date.now());
+  const hh = ('0' + d.getHours()).slice(-2), mm = ('0' + d.getMinutes()).slice(-2);
+  return `<i class="mkby">${esc(m.w)} ${hh}:${mm}</i>`;
+}
+
+async function coFetch(){
+  const base = coBase(); if (!base || !PROJ) return null;
+  const c = await coCtx();
+  const r = await fetch(base + '/' + c.topic, {cache:'no-store'});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  if (!j || !j.d) return {v: (j && j.v) || 0, marks: {}};
+  return {v: j.v || 0, marks: await coOpen(j.d)};
+}
+
+/* 把云端标记并回本机：同一行以时间新的为准，旧的丢掉，避免来回打架 */
+function coApply(marks){
+  let changed = false;
+  for (const name in (marks || {})) {
+    const m = marks[name]; if (!m || !m.t) continue;
+    const old = getMkMeta(name);
+    if (old && old.t >= m.t) continue;
+    setMk(name, m.s || '');
+    setMkMeta(name, m.w, m.t);
+    changed = true;
+  }
+  if (changed && CURDATA) { const y = window.scrollY; render(CURDATA); window.scrollTo(0, y); }
+}
+
+async function coCommit(mutate){
+  const base = coBase(); if (!base || !PROJ) return;
+  for (let i = 0; i < 3; i++) {
+    let cur;
+    try { cur = await coFetch(); } catch(e){ return; }
+    const marks = Object.assign({}, cur.marks);
+    mutate(marks);
+    try {
+      const c = await coCtx();
+      const r = await fetch(base + '/' + c.topic, {
+        method:'POST', cache:'no-store', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({base: cur.v, d: await coSeal(marks)})
+      });
+      if (r.status === 409) continue;   // 别人先写了：拉最新再合并重发
+      if (!r.ok) { coStatus('同步失败，本地已生效'); return; }
+      coStatus('协作已同步 · ' + coNowStr());
+      return;
+    } catch(e){ coStatus('离线，本地已生效'); return; }
+  }
+  coStatus('同步冲突，稍后自动重试');
+}
+
+function coNowStr(){
+  const d = new Date();
+  return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+}
+function coStatus(txt){ const el = document.getElementById('costat'); if (el) el.textContent = txt; }
+
+async function coTick(){
+  if (!coBase() || !PROJ) return;
+  try { const cur = await coFetch(); if (cur) coApply(cur.marks); coStatus('协作已同步 · ' + coNowStr()); }
+  catch(e) { coStatus('协作连不上，20 秒后重试'); }
+}
+function coStart(){
+  if (CO_TIMER) { clearInterval(CO_TIMER); CO_TIMER = null; }
+  if (!coBase() || !PROJ) return;
+  coTick();
+  CO_TIMER = setInterval(coTick, 20000);
+}
 
 /* 重点嘉宾也能手动设：云端只知道航班，不知道谁是领导，所以入口放在这儿。
    同样只存这台设备的浏览器，换设备重新点一次 */
@@ -504,7 +638,7 @@ function card(i, idx){
   return `<div class="row${i.lvl >= 2 ? ' warn' : ''}${vip ? ' vip' : ''}${mk ? ' done' : ''}">
     <div class="l1"><span class="who"><span class="vstar tap${vip ? ' on' : ''}" onclick="event.stopPropagation();toggleVip(${idx})" title="${vip ? '取消重点嘉宾' : '设为重点嘉宾'}">${vip ? '★' : '☆'}</span><b>${esc(i.name)}</b>
       <span class="fl">${esc(i.flight || '未填')}${d ? ' · ' + esc(d) : ''}</span>
-      ${mk ? `<span class="mkflag">${mkLabel(mk)}</span>` : ''}</span>
+      ${mk ? `<span class="mkflag">${mkLabel(mk)}${mkBy(i.name)}</span>` : ''}</span>
       <span class="tgs">${soonTag}${evTag}${subTag}<span class="tag" style="color:${b[1]};background:${b[2]}">${esc(b[0])}</span></span></div>
     <div class="l2">${esc(i.dep)} → ${esc(i.arr)}</div>
     ${bits.length ? `<div class="meta">${bits.join('')}</div>` : ''}
@@ -517,9 +651,14 @@ function mark(idx, v){
   const it = CURITEMS[idx];
   if (!it) return;
   const y = window.scrollY;
+  const who = coNick(true);
   setMk(it.name, v);
+  setMkMeta(it.name, who, Date.now());
   render(CURDATA);
   window.scrollTo(0, y);
+  // 本地先生效，再异步广播；网络不通也不影响这台设备立刻能看到
+  if (v) coCommit(function(m){ m[it.name] = {s: v, w: who, t: Date.now()}; });
+  else coCommit(function(m){ delete m[it.name]; });
 }
 
 /* 点数字格 = 只看这一类；再点同一个或点「清除筛选」回到全部分组 */
@@ -769,6 +908,26 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     t.classList.add('hide');
     try { localStorage.setItem('ios_tip_off', '1'); } catch (e) {}
   };
+
+  /* 首页的协作地址：填一次，整台设备生效；不填就保持原来的单机模式 */
+  function drawCollab(){
+    var box = document.getElementById('collab');
+    if (!box) return;
+    var cur = coBase();
+    box.innerHTML = '<b>多人协作</b>（可选，填一次就行）<br>'
+      + '填上 Cloudflare Worker 地址，业务经理不用注册账号，就能互相看到谁把谁标成了什么。'
+      + '<input id="cbase" placeholder="https://xxxx.workers.dev" value="' + esc(cur) + '">'
+      + '<span class="cbtn" id="csave">保存</span>'
+      + (cur ? ' <span class="cbtn" id="cclear" style="color:#9ca3af">清除</span>' : '');
+    var sv = document.getElementById('csave');
+    if (sv) sv.onclick = function(){
+      coSetBase((document.getElementById('cbase').value || '').trim());
+      drawCollab();
+    };
+    var cc = document.getElementById('cclear');
+    if (cc) cc.onclick = function(){ coSetBase(''); drawCollab(); };
+  }
+  try { drawCollab(); } catch (e) {}
 })();
 </script>
 </body>
