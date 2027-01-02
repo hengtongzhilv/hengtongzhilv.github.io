@@ -895,18 +895,32 @@ function pickupText(){
       done: !!getMk(i.name)});
   });
   if (!rows.length) return '';
-  rows.sort((a, b) => (a.day + minToHm(a.g)).localeCompare(b.day + minToHm(b.g)));
-  const need = rows.filter(r => !r.done), done = rows.filter(r => r.done);
   const d = new Date();
   const two = n => ('0' + n).slice(-2);
+  const tMM = two(d.getMonth() + 1) + '-' + two(d.getDate());
+  const nowMin = d.getHours() * 60 + d.getMinutes();
+  /* 已经过了接机出发时刻 15 分钟以上的（含前一天）排到最后单独成段：
+     司机今天只看还没过点的活，过去那拨是要核对人到没到的 */
+  rows.forEach(r => {
+    r.past = r.day ? (r.day < tMM || (r.day === tMM && r.g < nowMin - 15)) : false;
+  });
+  rows.sort((a, b) => (a.past - b.past) || (a.day + minToHm(a.g)).localeCompare(b.day + minToHm(b.g)));
+  const need = rows.filter(r => !r.done), done = rows.filter(r => r.done);
+  const pastN = need.filter(r => r.past).length;
   const L = [];
   L.push((CURDATA.name || '会议') + ' · 接送单');
   L.push('生成 ' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes())
-    + ' · 需接 ' + need.length + ' 人 · 已接到 ' + done.length + ' 人');
+    + ' · 需接 ' + (need.length - pastN) + ' 人'
+    + (pastN ? ' · 已过时段 ' + pastN + ' 人（未标记接到，需核对）' : '')
+    + ' · 已接到 ' + done.length + ' 人');
   L.push('（已扣车程 ' + DRIVE_MIN + ' 分 + 缓冲 15~' + BUF_MIN + ' 分，时间可直接派车）');
   let curDay = '';
   need.forEach(r => {
-    if (r.day && r.day !== curDay) { curDay = r.day; L.push(''); L.push('—— ' + r.day + ' ——'); }
+    if (r.day && r.day !== curDay) {
+      curDay = r.day;
+      L.push('');
+      L.push('—— ' + r.day + (r.past ? '（已过时段，核对人到没到）' : '') + ' ——');
+    }
     L.push(minToHm(r.g) + ' 出发  ' + r.i.name + '  ' + (r.i.flight || '—')
       + '  ' + (r.i.dep || '—') + '→' + (r.i.arr || '—')
       + '  落地 ' + r.land + '（' + r.src + '）');
@@ -981,8 +995,11 @@ function card(i, idx){
   const wxp = wxArr.length ? `<div class="wxp">天气 ${wxArr.join(' · ')}</div>` : '';
   const adv = (i.code === 'landed') ? '' : departAdvice(i, pos);
   const advLine = adv ? `<div class="adv">${adv}</div>` : '';
-  /* 引擎已把同一句偏差说明并进 detail，这里不再重复渲染第二遍（现场看板一句话说一遍就够） */
-  const dh = (pos.delay_hint && !(i.detail || '').includes(pos.delay_hint))
+  /* 引擎的 detail 和上面那句行动指令说的是同一件事，两句并排就是复读。
+     只有 detail 里带着"真偏差/真变化"（延误、提前、盘旋、改航、取消、落地反推）时才单独露出来。 */
+  const det = (i.detail && (!adv || /提前|延误|盘旋|备降|改航|取消|复飞|滑出|反推|接地点/.test(i.detail)))
+    ? i.detail : '';
+  const dh = (pos.delay_hint && !det.includes(pos.delay_hint) && !/没抓到|无实测信号|无信号|未捕获/.test(adv))
     ? `<div class="dhint">${esc(pos.delay_hint)}</div>` : '';
   const btn = MKS.map(([k, l]) =>
     `<button class="${mk === k ? 'on' : ''}" onclick="mark(${idx},'${k}')">${l}</button>`).join('') +
@@ -1018,7 +1035,7 @@ function card(i, idx){
     <div class="l2">${esc(i.dep)} → ${esc(i.arr)}</div>
     ${bits.length ? `<div class="meta">${bits.join('')}</div>` : ''}
     ${posLine}${prog}${wxp}${dh}${advLine}
-    ${i.detail ? `<div class="l3">${esc(i.detail)}</div>` : ''}
+    ${det ? `<div class="l3">${esc(det)}</div>` : ''}
     <div class="mk">${btn}</div></div>`;
 }
 
@@ -1313,7 +1330,7 @@ window.addEventListener('hashchange', () => {
 /* 装成 App 之后断网也能打开上一次的看板；在线时永远拿最新版。
    改版后客户不需要清缓存、不需要长按刷新：每次打开都拿一次 version.json（绕开所有缓存），
    一旦发现线上版本号比手里这份新，自动换成新地址重开一次。 */
-const BUILD = '20270102-2100';
+const BUILD = '20270102-2215';
 (function(){
   function once(){
     let seen = ''; try { seen = sessionStorage.getItem('upv') || ''; } catch (e) {}
