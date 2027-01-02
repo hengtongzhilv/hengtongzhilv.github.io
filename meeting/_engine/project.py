@@ -580,6 +580,24 @@ def _fill_pos(out, cur, dep, dest, left_km=None, eta=None, alt=None, spd_kmh=Non
     })
 
 
+def by_plan(dep_t, arr_t, now, extra=None):
+    """纯按名单计划时刻给状态。
+
+    抓到的飞机和这条行程自相矛盾时必须走这条路：宁可只说"按计划应已落地"，
+    也不能把别的航段的飞机当成这位客人，让业务经理照着假位置去接人。
+    """
+    d = list(extra or [])
+    if arr_t and now > arr_t + timedelta(minutes=30):
+        return 'landed', '已落地（按时刻）', 0, d
+    if dep_t and now > dep_t + timedelta(minutes=90):
+        return 'late_dep', '长时间无信号', 2, d
+    if dep_t and now > dep_t + timedelta(minutes=20):
+        return 'unknown', '已起飞 / 暂无信号', 1, d
+    if dep_t:
+        return 'wait', '待起飞', 0, d + ['计划 %s 起飞' % dep_t.strftime('%m-%d %H:%M')]
+    return 'unknown', '状态未知', 1, d
+
+
 def status_of(row, snap, state, out=None):
     """返回 (代码, 显示文本, 级别 0正常/1关注/2重要, 明细)
 
@@ -664,15 +682,26 @@ def status_of(row, snap, state, out=None):
         # 高度/地速/距目的地/推算落地都由前端从 pos 字段单独展示，这里不再重复拼
         lvl, txt = 0, '在飞'
         # 同一个航班号一天飞好几段，客户表格里的计划时刻也未必与真实班期一致。
-        # 一旦不一致，把"别的航段"的位置算成这条行程的延误，就会报出"晚 147 分"这种
-        # 一眼假的结论。这里用"剩余距离反推实际起飞时刻"去校计划时刻：对不上就只报位置、
-        # 不报延误，把判断权交回现场。
+        # 用"剩余距离反推实际起飞时刻"去校计划：差得离谱（>100 分钟）就说明抓到的
+        # 不是这段航程。分两种处理：
+        #   · 计划说早就落地了 / 现在还没到起飞时间，而它正在天上 → 自相矛盾，
+        #     位置一律不用，退回按名单计划显示（否则会出一排"在飞 + 计划 05:45 落地"的怪卡）；
+        #   · 其余情况 → 保留位置、只报"计划待核"，不拿别的航段算延误。
         skip_delay = False
         if dep and dest and cur['lat'] and left_km is not None and spd_kmh > 250 and dep_t:
             leg = dist_km((dep[0], dep[1]), (dest[0], dest[1]))
             flown = max(0.0, leg - left_km)
             est_dep = now - timedelta(hours=flown / max(650.0, spd_kmh))
             off = abs((est_dep - dep_t).total_seconds()) / 60
+            contradict = off > 100 and (
+                (arr_t is not None and now > arr_t + timedelta(minutes=60)) or
+                (dep_t is not None and now < dep_t - timedelta(minutes=60)))
+            if contradict:
+                if out is not None:
+                    out['via'] = None
+                return by_plan(dep_t, arr_t, now, [
+                    '本轮抓到的 %s 在空中，但与名单里的 %s 起飞差 %d 分钟，'
+                    '判断不是同一航段，位置未采用' % (flight, dep_t.strftime('%m-%d %H:%M'), off)])
             if off > 100:
                 skip_delay = True
                 if out is not None:
