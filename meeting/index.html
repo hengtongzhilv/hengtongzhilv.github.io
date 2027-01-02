@@ -1150,8 +1150,13 @@ function render(data){
     sel.forEach(i => { html += card(i, its.indexOf(i)); });
   } else {
     /* 组内统一按紧急度排：即将落地 → 飞行中 → 刚起飞 → 未起飞 → 已落地 */
+    /* 重点嘉宾如果是前一天的航班（早该到会场了），单独降到后面一段，
+       否则会务经理一打开首屏看到的是两个昨天就该到的人，今天要接的反而在下面 */
+    const pastDay = i => dayKey(i) < (function(){
+      const n = new Date(); return n.getFullYear() * 10000 + (n.getMonth() + 1) * 100 + n.getDate();
+    })();
     const groups = [
-      ['重点嘉宾', its.filter(i => isVip(i) && vis(i))],
+      ['重点嘉宾', its.filter(i => isVip(i) && vis(i) && !pastDay(i))],
       ['异常航班', its.filter(i => !isVip(i) && vis(i) && i.lvl >= 2)],
       ['即将落地 · 准备接机', its.filter(i => plain(i) && vis(i) && phaseOf(i) === 'soon')],
       ['正在路上 · 飞行与车程', its.filter(i => plain(i) && vis(i) && fly(i.code) && phaseOf(i) !== 'soon')],
@@ -1160,6 +1165,7 @@ function render(data){
       ['未起飞 · 待出发', its.filter(i => plain(i) && vis(i) && i.code === 'wait')],
       ['待确认', its.filter(i => plain(i) && vis(i) && !fly(i.code) && i.code !== 'landed'
         && i.code !== 'wait' && i.code !== 'plan_landed')],
+      ['重点嘉宾 · 已过时段（早该到会场）', its.filter(i => isVip(i) && vis(i) && pastDay(i))],
       ['已接到 · 已完成', its.filter(i => hit(i) && isDone(i))],
     ];
     groups.forEach(([t, arr]) => {
@@ -1330,7 +1336,7 @@ window.addEventListener('hashchange', () => {
 /* 装成 App 之后断网也能打开上一次的看板；在线时永远拿最新版。
    改版后客户不需要清缓存、不需要长按刷新：每次打开都拿一次 version.json（绕开所有缓存），
    一旦发现线上版本号比手里这份新，自动换成新地址重开一次。 */
-const BUILD = '20270102-2215';
+const BUILD = '20270102-2250';
 (function(){
   function once(){
     let seen = ''; try { seen = sessionStorage.getItem('upv') || ''; } catch (e) {}
