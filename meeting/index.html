@@ -13,8 +13,12 @@
 <title>会议行程看板</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f6f7f9;color:#111;font:15px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
-.hd{background:linear-gradient(135deg,#0f172a,#1e3a5f);color:#fff;padding:26px 20px 22px;position:relative}
+/* 手机上不许左右晃：整页只能在纵向滚，横向溢出直接裁掉，手指误划也不会把文字划出屏幕外 */
+html{-webkit-text-size-adjust:100%;overflow-x:hidden;overscroll-behavior-x:none}
+body{margin:0;background:#f6f7f9;color:#111;font:15px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+overflow-x:hidden;max-width:100%;overscroll-behavior-x:none}
+body *{max-width:100%}
+img,svg,canvas,video{max-width:100%;height:auto}.hd{background:linear-gradient(135deg,#0f172a,#1e3a5f);color:#fff;padding:26px 20px 22px;position:relative}
 /* 装到手机桌面后是全屏，顶部要躲开刘海和状态栏 */
 @supports (padding-top: env(safe-area-inset-top)) {
   .hd{padding-top:calc(26px + env(safe-area-inset-top))}
@@ -144,7 +148,7 @@ padding:4px 9px;font-size:11.5px;line-height:1.4;cursor:pointer;-webkit-appearan
 .stbadge.st3{background:#dcfce7;color:#15803d}
 .btip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(26px + env(safe-area-inset-bottom));
 z-index:999;background:rgba(19,34,56,.94);color:#e8eef6;font-size:13px;padding:9px 15px;border-radius:10px;
-box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;transition:opacity .2s;pointer-events:none}
+box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;transition:opacity .2s;pointer-events:none;max-width:calc(100% - 28px);text-align:center;line-height:1.5}
 .btip.on{opacity:1}
 .row.vip{box-shadow:0 0 0 1.5px #e3c98d,0 2px 8px rgba(176,138,46,.13)}
 .vstar{color:#b08a2e;font-size:12px;margin-right:5px}
@@ -1346,7 +1350,7 @@ window.addEventListener('hashchange', () => {
 /* 装成 App 之后断网也能打开上一次的看板；在线时永远拿最新版。
    改版后客户不需要清缓存、不需要长按刷新：每次打开都拿一次 version.json（绕开所有缓存），
    一旦发现线上版本号比手里这份新，自动换成新地址重开一次。 */
-const BUILD = '20270102-2335';
+const BUILD = '20270102-2355';
 (function(){
   function once(){
     let seen = ''; try { seen = sessionStorage.getItem('upv') || ''; } catch (e) {}
