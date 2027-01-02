@@ -325,33 +325,36 @@ async function hashName(s){
 // 关键改动：所有源都问一遍，取 gen 时间最新的那份——过去"退出再进变回旧数据"，
 // 就是因为相对路径 data/ 在某些域名下解析到了另一份旧文件。
 const LIVE = 'https://raw.githubusercontent.com/hengtongzhilv/hengtongzhilv.github.io/data/meeting/data/';
-/* 数据放在仓库的 data 分支上：GitHub Pages 每小时只允许约 10 次构建，而云端每 5 分钟推进来
-   一次数据，12 次/小时必然超限，Pages 就会一直报 Page build failed、CDN 永远吐旧版本。
-   数据搬到非构建分支后，站点文件几乎不再变动，前端只盯 raw（5 分钟缓存、允许跨域）。 */
+/* 同源通道（首选）。国内手机网络访问 raw.githubusercontent 基本不通、jsDelivr 时通时断，
+   这就是"打开还是 65 分钟前的旧数据"的真正原因：四个源全挂了，页面只能停在上一份。
+   现在数据跟站点同源发布，走的还是打开页面的那台服务器，能打开页面就能取到数据。 */
+const SAME = new URL('data/', location.href).href;
 const RAW = 'https://raw.githubusercontent.com/hengtongzhilv/hengtongzhilv.github.io/main/meeting/data/';
 /* 国内访问 raw.githubusercontent 时快时慢，偶尔整段超时。jsDelivr 是免费 CDN，
    同样是 data 分支的同一份文件，作为并行备用通道——谁先到用谁，都是同一份数据。 */
 const JSD = 'https://cdn.jsdelivr.net/gh/hengtongzhilv/hengtongzhilv.github.io@data/meeting/data/';
 const API = '/api/meeting-data?name=';
+let LAST_CH = '';
 async function getJSON(name){
   const stamp = Date.now();
   const urls = [
+    SAME + name + '?t=' + stamp,
     LIVE + name + '?t=' + stamp,
     JSD + name + '?t=' + stamp,
-    RAW + name + '?t=' + stamp,
     API + encodeURIComponent(name) + '&t=' + stamp
   ];
-  // 四个源并发、各自 6 秒硬超时。以前是串行 for 循环，只要 api.github.com 在国内抽风
+  // 四个源并发、各自 12 秒硬超时。以前是串行 for 循环，只要 api.github.com 在国内抽风
   // 一直挂着，整个 loadIndex() 就永远不返回，用户点「查找」看起来就是完全没反应。
   // raw.githubusercontent 不支持 CORS 预检，所以一律不带自定义请求头，只靠 ?t= 破缓存。
-  const jobs = urls.map(async function(u){
+  const CHS = ['站点直连', 'raw', 'CDN', '接口'];
+  const jobs = urls.map(async function(u, idx){
     const ac = new AbortController();
     const tm = setTimeout(function(){ ac.abort(); }, 12000);
     try {
       const r = await fetch(u, {cache: 'no-store', credentials: 'omit', signal: ac.signal});
       if (!r.ok) return null;
       const j = await r.json();
-      return {j: j, v: String(j.gen || j.updated || '')};
+      return {j: j, v: String(j.gen || j.updated || ''), ch: CHS[idx] || '?'};
     } catch (e) {
       return null;
     } finally {
@@ -362,6 +365,7 @@ async function getJSON(name){
   if (!got.length) throw new Error('数据加载失败');
   // 加密包用 gen、索引只有 updated，都能比新旧，取最新的那份
   got.sort(function(a, b){ return a.v < b.v ? 1 : (a.v > b.v ? -1 : 0); });
+  LAST_CH = got[0].ch;      // 记下这份数据是从哪条通道取到的，页脚直接显示，排查不用猜
   return got[0].j;
 }
 
@@ -723,7 +727,7 @@ function render(data){
     + (_live < _items.length ? ' · 其余按计划时刻推算，接机时间不受影响' : ' · 全部航班已捕获');
   // 云端是每 5 分钟抓一轮、但落盘节流到 12 分钟一次（Pages 每小时只给约 10 次构建），
   // 所以正常延迟就在 12 分钟上下，判"数据滞后"的线放到 15 分钟，别天天空报警。
-  let stampTxt = '生成于 ' + (data.generated || '') + ' · 云端每 5 分钟抓一轮，12 分钟内必落盘';
+  let stampTxt = '生成于 ' + (data.generated || '') + ' · 云端每 5 分钟抓一轮，10 分钟内必落盘';
   if (data.generated) {
     let g = String(data.generated).trim();
     if (/^\d{2}-\d{2}\s/.test(g)) g = new Date().getFullYear() + '-' + g;   // 老格式补上日期
@@ -734,6 +738,7 @@ function render(data){
         + (lag < 1 ? '刚刚刷新' : lag + ' 分钟前') + '</span>';
       else if (lag <= 15) stampTxt += ' · ' + lag + ' 分钟前';
       else stampTxt += ' · <span style="color:#b91c1c;font-weight:600">已 ' + lag + ' 分钟未更新，数据可能滞后</span>';
+      if (LAST_CH) stampTxt += ' · <span style="color:#9aa3b2">通道 ' + LAST_CH + '</span>';
     }
   }
   // 名单里最晚的行程都早于今天时，这场会其实已经走完了。云端每轮都会重封加密包，

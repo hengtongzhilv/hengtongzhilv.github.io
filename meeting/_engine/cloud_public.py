@@ -806,11 +806,10 @@ def main():
     stamp = datetime.now().strftime('%Y-%m-%d %H:%M')
     src = os.path.join(state_dir, 'flights.json')
 
-    # 写盘节流：GitHub Pages 每小时只允许约 10 次构建，而云端每 5 分钟一轮就是 12 次/小时，
-    # 配额一满 Pages 就连续报 Page build failed，CDN 于是长期只吐旧版本——用户看到的就是
-    # "打开网址还是旧的"。所以把落盘间隔（= 触发一次构建）拉到 12 分钟，5 次/小时，
-    # 稳在配额内。被节流掉的轮次照样抓位置、算状态，只是不落盘，下一轮再写。
-    _throttle = float(os.environ.get('MEETING_MIN_PUSH_MIN') or 12)
+    # 写盘节流：数据现在跟站点同源发布（main），每落一次盘 = 触发一次 Pages 构建。
+    # GitHub 的软限制是每小时 10 次，所以拉到 10 分钟一轮 = 6 次/小时，稳在配额内，
+    # 又比原来的 12 分钟更快一点；被节流掉的轮次照样抓位置、算状态，只是不落盘。
+    _throttle = float(os.environ.get('MEETING_MIN_PUSH_MIN') or 10)
     try:
         with open(os.path.join(state_dir, 'last_write.txt'), encoding='utf-8') as _f:
             _last = datetime.strptime(_f.read().strip(), '%Y-%m-%d %H:%M')
@@ -907,21 +906,24 @@ def main():
     except Exception:  # noqa: BLE001
         pass
 
-    # 把这一轮结果推到 data 分支。workflow 里那行只推 main（改不了，token 没有 workflows 权限），
-    # 而 main 每次 push 都会触发一次 Pages 构建、把每小时 10 次的配额吃满；data 分支不参与构建。
-    # 这里由脚本自己推：workflow 后面那句 git push main 会因为工作区已干净而什么都不做。
+    # 把这一轮结果推两条分支，为什么两条都要推：
+    #   · main：数据跟站点同源，手机直接命中 github.io，不受 raw.githubusercontent /
+    #     jsDelivr 在国内被墙或抽风的影响——这是"打开还是旧数据"的真正根因。
+    #   · data：raw + CDN 兜底，万一 Pages 构建排队失败，raw 这条还能取到新数据。
+    # main 每推一次就触发一次 Pages 构建，所以节流线必须守住（默认 10 分钟 = 6 次/小时）。
     if not local:
         repo_root = os.path.dirname(root)
         def _git(*args):
             return subprocess.run(('git',) + args, cwd=repo_root, capture_output=True, text=True)
         try:
             _git('add', '-A', 'meeting')
-            r1 = _git('commit', '-q', '-m', 'meeting: 自动刷新 %s CST' % stamp)
+            _git('commit', '-q', '-m', 'meeting: 自动刷新 %s CST' % stamp)
+            r1 = _git('push', '-q', 'origin', 'HEAD:main')
+            print('  已推 main（同源通道）' if r1.returncode == 0
+                  else '  ! 推 main 失败：%s' % (r1.stderr or '')[:160])
             r2 = _git('push', '-q', '--force', 'origin', 'HEAD:data')
-            if r2.returncode == 0:
-                print('  已推送到 data 分支')
-            else:
-                print('  ! 推 data 分支失败：%s' % (r2.stderr or '')[:200])
+            print('  已推 data（raw/CDN 兜底）' if r2.returncode == 0
+                  else '  ! 推 data 失败：%s' % (r2.stderr or '')[:160])
             # jsDelivr 那条备用通道按分支缓存，可能几小时不刷新；推完顺手清一次，
             # 这样 raw 抽风、前端切到 CDN 时看到的也是最新的名单。
             try:
@@ -930,9 +932,7 @@ def main():
                     '@data/meeting/data/index.json', timeout=8).read()
             except Exception:  # noqa: BLE001
                 pass
-            # 推完把工作区清干净。workflow 后面还会 `git status --porcelain meeting/data meeting/_state`
-            # 判一次，只要有残留它就会再 commit 一次并 push main，多触发一次 Pages 构建。
-            # 数据已经进 data 分支了，这里 reset 掉不会丢东西。
+            # 推完把工作区清干净，免得 workflow 末尾又 commit 一次、白多一次构建。
             _git('reset', '-q', '--hard', 'HEAD')
         except Exception as e:  # noqa: BLE001
             print('  ! 推 data 分支异常：%s' % e)
