@@ -919,6 +919,11 @@ def main():
             _git('add', '-A', 'meeting')
             _git('commit', '-q', '-m', 'meeting: 自动刷新 %s CST' % stamp)
             r1 = _git('push', '-q', 'origin', 'HEAD:main')
+            if r1.returncode != 0:
+                # main 上随时可能有新的提交（前端改动、上次落盘），直接推会被拒。
+                # 先 rebase 再推一次，别让一轮数据白跑。
+                _git('pull', '-q', '--rebase', 'origin', 'main')
+                r1 = _git('push', '-q', 'origin', 'HEAD:main')
             print('  已推 main（同源通道）' if r1.returncode == 0
                   else '  ! 推 main 失败：%s' % (r1.stderr or '')[:160])
             r2 = _git('push', '-q', '--force', 'origin', 'HEAD:data')
