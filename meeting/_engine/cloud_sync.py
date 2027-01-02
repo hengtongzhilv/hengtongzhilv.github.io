@@ -62,12 +62,36 @@ def usage_save():
         json.dump(USAGE, f, ensure_ascii=False)
 
 
+def last_publish_age():
+    """离上一次真正落盘过了多少秒——直接看数据文件自己的 updated，不信 _state 里的记录。
+
+    2027-01-02 排障：_state/usage.json、last_write.txt 这两个"节流记录"在一些轮次里没进仓库
+    （被 reset / 没提交），于是每轮都当"从没落过盘"，4 分钟就落一次 → 一小时 15 次推送 →
+    把 Pages 每小时 10 次的构建配额吃穿，CDN 于是长期吐旧页面。落盘时间必须从数据本身读。
+    """
+    p = os.path.join(DATA_OUT, 'index.json')
+    try:
+        with open(p, encoding='utf-8') as f:
+            t = json.load(f).get('updated') or ''
+        from datetime import datetime as _dt
+        gap = (datetime.now() - _dt.strptime(t, '%Y-%m-%d %H:%M')).total_seconds()
+        return gap if gap >= 0 else 1e9
+    except Exception:  # noqa: BLE001
+        return 1e9
+
+
 def should_fetch(u):
     now = time.time()
     gap = now - float(u.get('last_ts') or 0)
     if gap < MIN_INTERVAL:
         log('距上次抓取 %d 秒，未满 %d 秒，本轮跳过（省 OpenSky 额度）'
             % (gap, MIN_INTERVAL))
+        return False
+    # 二道闸：以线上数据文件的落盘时间为准，防止记录文件丢失后疯狂重推
+    age = last_publish_age()
+    if age < MIN_INTERVAL:
+        log('距上次落盘 %d 秒，未满 %d 秒，本轮不写盘（不出新提交、不触发 Pages 构建）'
+            % (age, MIN_INTERVAL))
         return False
     # 天花板：匿名 400 credits/天、注册账号 4000/天，一次全量 4 credits
     if int(u.get('count') or 0) >= DAILY_CAP:
