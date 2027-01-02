@@ -258,10 +258,18 @@ let IDX = null, PROJ = null, KEY = null, TIMER = null, NAME = '', FILTER = null,
 const UKEY = 'u_';
 /* 每条记录：id / n 会议名 / k 密钥 / t 上次进入 / f 首次进入 / cnt 人数 / d0 d1 会期
    st 业务状态（0 进行中 1 账单已交付 2 发票已开具 3 项目已结束）/ stt 状态变更时间 */
+/* 状态口径：账单已交付、发票已开具是两件独立的事，可以同时成立（月结客户常常是账单先到、发票后开）；
+   项目已结束是归档动作，一点就从「我的会议」挪到「会议记录」。旧数据 st=1/2 读的时候自动迁移。 */
 const ST_TXT = ['进行中', '账单已交付', '发票已开具', '项目已结束'];
 const ST_SHORT = ['进行中', '账单已交付', '发票已开具', '项目已结束'];
 function recKey(id){ return UKEY + id; }
-function readRec(id){ try { return JSON.parse(localStorage.getItem(recKey(id))); } catch (e) { return null; } }
+function normRec(v){
+  if (!v) return v;
+  if (v.st === 1) { v.b = v.b == null ? 1 : v.b; v.st = 0; }
+  if (v.st === 2) { v.v = v.v == null ? 1 : v.v; v.st = 0; }
+  return v;
+}
+function readRec(id){ try { return normRec(JSON.parse(localStorage.getItem(recKey(id)))); } catch (e) { return null; } }
 function unlockedList(){
   const out = [];
   try {
@@ -270,7 +278,7 @@ function unlockedList(){
       if (!k || k.indexOf(UKEY) !== 0) continue;
       try {
         const v = JSON.parse(localStorage.getItem(k));
-        if (v && v.id && v.k) out.push(v);
+        if (v && v.id && v.k) out.push(normRec(v));
       } catch (e) {}
     }
   } catch (e) {}
@@ -286,7 +294,8 @@ function unb64u(s){
 }
 function backupLink(){
   const pack = unlockedList().map(m => ({i: m.id, n: m.n, k: m.k, t: m.t || 0, c: m.cnt || 0,
-    a: m.d0 || '', b: m.d1 || '', s: m.st || 0, u: m.stt || 0}));
+    a: m.d0 || '', b: m.d1 || '', s: m.st || 0, u: m.stt || 0,
+    bb: +(m.b || 0), vv: +(m.v || 0)}));
   return location.origin + location.pathname + '#/b/' + b64u(JSON.stringify(pack));
 }
 function backupRec(){
@@ -320,7 +329,8 @@ function restoreLink(code){
     const rec = {id: o.i, n: o.n || old.n || '', k: o.k,
       t: Math.max(o.t || 0, old.t || 0), f: old.f || o.t || Date.now(),
       cnt: old.cnt || o.c || 0, d0: old.d0 || o.a || '', d1: old.d1 || o.b || '',
-      st: Math.max(o.s || 0, old.st || 0), stt: Math.max(o.u || 0, old.stt || 0)};
+      st: Math.max(o.s || 0, old.st || 0), stt: Math.max(o.u || 0, old.stt || 0),
+      b: Math.max(o.bb || 0, old.b || 0), v: Math.max(o.vv || 0, old.v || 0)};
     try { localStorage.setItem(recKey(rec.id), JSON.stringify(rec)); n++; } catch (e) {}
   });
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
@@ -332,7 +342,8 @@ function saveUnlocked(p, name, secret, data){
   const rec = {id: id, n: name || old.n || '', k: secret,
     t: Date.now(), f: old.f || Date.now(),
     cnt: old.cnt || 0, d0: old.d0 || '', d1: old.d1 || '',
-    st: (old.st === 3 ? 3 : (old.st || 0)), stt: old.stt || 0};
+    st: (old.st === 3 ? 3 : (old.st || 0)), stt: old.stt || 0,
+    b: old.b || 0, v: old.v || 0};
   if (data) {                       // 进入过就能算出人数和会期，后面"会议记录"里不用再解密
     const it = data.items || [];
     if (it.length) rec.cnt = it.length;
@@ -355,27 +366,41 @@ function toast(msg){
   t.textContent = msg; t.classList.add('on');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 1900);
 }
-function setSt(id, st){
+function setSt(id, key, val){
   const r = readRec(id); if (!r) return;
-  if (st === 3 && !confirm('把这场标记成「项目已结束」？\n它会从「我的会议」移到下面「会议记录」，之后随时可以改回来。')) return;
-  r.st = st; r.stt = Date.now();
+  if (key === 'done' && val && !confirm('把这场标记成「项目已结束」？\n它会从「我的会议」移到下面「会议记录」，之后随时可以改回来。')) return;
+  if (key === 'done') r.st = val ? 3 : 0;
+  else r[key] = val ? 1 : 0;
+  r.stt = Date.now();
   try { localStorage.setItem(recKey(id), JSON.stringify(r)); } catch (e) {}
   drawMine();
-  toast(st === 3 ? '已移入会议记录' : (st === 0 ? '已放回我的会议' : '状态已更新：' + ST_TXT[st]));
+  toast(key === 'done' ? (val ? '已移入会议记录' : '已放回我的会议')
+    : (val ? '已标记：' : '已取消：') + (key === 'b' ? '账单已交付' : '发票已开具'));
 }
 function mcardHtml(m, closed){
-  const st = m.st === 3 ? 3 : (m.st || 0);
+  const b = +(m.b || 0), v = +(m.v || 0);
+  const done = closed || m.st === 3;
   const r0 = mmdd(m.d0), r1 = mmdd(m.d1);
   const range = r0 ? (r1 && r1 !== r0 ? r0 + '–' + r1 : r0) : '';
+  /* 归档时间只有在晚于会期结束时才有意义，否则写出来就像"会还没开就算结束了" */
+  const endTs = (m.d1 || '').slice(0, 10) ? new Date((m.d1 || '').slice(0, 10) + 'T23:59:00').getTime() : 0;
+  const doneTxt = (done && (m.stt || m.t) && (!endTs || (m.stt || m.t) > endTs))
+    ? ('结束于 ' + (past(m.stt) || past(m.t))) : (done ? '已归档' : '');
   const meta = [(m.cnt ? m.cnt + ' 人' : ''), range,
-    closed ? ('结束于 ' + (past(m.stt) || past(m.t))) : ('上次进入 ' + past(m.t))].filter(Boolean).join(' · ');
-  const acts = closed
-    ? '<button class="rst" onclick="event.stopPropagation();setSt(\'' + m.id + '\',0)">放回我的会议</button>'
-    : [1, 2, 3].map(s => '<button class="' + (st === s ? 'on st' + s : '') +
-        '" onclick="event.stopPropagation();setSt(\'' + m.id + '\',' + s + ')">' + ST_SHORT[s] + '</button>').join('');
-  return '<div class="mcard' + (closed ? ' rec' : '') + '" onclick="openMine(\'' + m.id + '\')">' +
-    '<div class="mrow"><b>' + esc(m.n || '会议') + '</b>' +
-    '<span class="stbadge st' + st + '">' + (closed ? '项目已结束' : ST_TXT[st]) + '</span>' +
+    done ? doneTxt : ('上次进入 ' + past(m.t))].filter(Boolean).join(' · ');
+  const badge = done ? '<span class="stbadge st3">项目已结束</span>'
+    : (v ? '<span class="stbadge st2">发票已开具</span>'
+      : (b ? '<span class="stbadge st1">账单已交付</span>' : '<span class="stbadge st0">进行中</span>'));
+  const one = (k, val, lbl, cls) => '<button class="' + (val ? 'on ' + cls : '') +
+    '" onclick="event.stopPropagation();setSt(\'' + m.id + '\',\'' + k + '\',' + (val ? 0 : 1) + ')">' + lbl + '</button>';
+  const acts = done
+    ? '<button class="rst" onclick="event.stopPropagation();setSt(\'' + m.id + '\',\'done\',0)">放回我的会议</button>'
+      + '<button' + (b ? ' class="on st1"' : '') + ' onclick="event.stopPropagation();setSt(\'' + m.id + '\',\'b\',' + (b ? 0 : 1) + ')">账单已交付</button>'
+      + '<button' + (v ? ' class="on st2"' : '') + ' onclick="event.stopPropagation();setSt(\'' + m.id + '\',\'v\',' + (v ? 0 : 1) + ')">发票已开具</button>'
+    : one('b', b, '账单已交付', 'st1') + one('v', v, '发票已开具', 'st2')
+      + '<button class="rst" onclick="event.stopPropagation();setSt(\'' + m.id + '\',\'done\',1)">项目已结束，归档</button>';
+  return '<div class="mcard' + (done ? ' rec' : '') + '" onclick="openMine(\'' + m.id + '\')">' +
+    '<div class="mrow"><b>' + esc(m.n || '会议') + '</b>' + badge +
     '<span class="mx" onclick="event.stopPropagation();delMine(\'' + m.id + '\')">×</span></div>' +
     '<div class="mmeta">' + esc(meta) + '</div>' +
     '<div class="macts">' + acts + '</div></div>';
@@ -1288,7 +1313,7 @@ window.addEventListener('hashchange', () => {
 /* 装成 App 之后断网也能打开上一次的看板；在线时永远拿最新版。
    改版后客户不需要清缓存、不需要长按刷新：每次打开都拿一次 version.json（绕开所有缓存），
    一旦发现线上版本号比手里这份新，自动换成新地址重开一次。 */
-const BUILD = '20270102-2015';
+const BUILD = '20270102-2100';
 (function(){
   function once(){
     let seen = ''; try { seen = sessionStorage.getItem('upv') || ''; } catch (e) {}
