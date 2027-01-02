@@ -596,7 +596,11 @@ def status_of(row, snap, state, out=None):
         return 'na', '未填航班', 1, []
     icao = icao_of(flight)
     hit = None
-    for s in snap:
+    # 同一个航班号每天都有一班。名单里"明天起飞"的客人，不能被今天正在飞的同号飞机顶上：
+    # 否则一排明天的行程会被标成"在飞"，还算出"预计提前 650 分钟"这种离谱结论。
+    # 只有计划起飞当天才允许贴实时位置；昨天/明天的行一律按计划时刻推算。
+    same_day = (dep_t is None) or (dep_t.strftime('%Y-%m-%d') == now.strftime('%Y-%m-%d'))
+    for s in (snap if same_day else []):
         if (s[1] or '').replace(' ', '') == icao:
             hit = s
             break
@@ -608,7 +612,7 @@ def status_of(row, snap, state, out=None):
                'spd': hit[9], 'hdg': hit[10], 'vr': hit[11]}
         via = 'snap'
     # OpenSky 快照没匹配到（或整轮空）时，对"已临近/已过计划起飞"的航班做单航班兜底
-    if cur is None and icao and dep_t and now > dep_t - timedelta(minutes=10):
+    if cur is None and same_day and icao and dep_t and now > dep_t - timedelta(minutes=10):
         fb = adsblol_callsign(icao)
         if fb:
             cur = fb
