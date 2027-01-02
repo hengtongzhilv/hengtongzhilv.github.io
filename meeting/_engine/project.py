@@ -634,6 +634,13 @@ def status_of(row, snap, state, out=None):
         cur = {'lat': hit[6], 'lon': hit[5], 'alt': hit[7], 'ground': bool(hit[8]),
                'spd': hit[9], 'hdg': hit[10], 'vr': hit[11]}
         via = 'snap'
+    # 还没到起飞时间就抓到的"同号飞机"，几乎不可能是这一班：同号每天都在飞，
+    # 要么是昨天的航段还没落地，要么是数据串班。硬贴上去会写出"预计提前 104 分钟"
+    # 这种连自己都不信的结论（2027-01-02 实测：18:40 起飞的 GS7902 被判提前 104 分钟）。
+    if cur and dep_t and now < dep_t - timedelta(minutes=25):
+        cur = None
+        via = None
+
     # OpenSky 快照没匹配到（或整轮空）时，对"已临近/已过计划起飞"的航班做单航班兜底
     if cur is None and same_day and icao and dep_t and now > dep_t - timedelta(minutes=10):
         fb = adsblol_callsign(icao)
@@ -746,6 +753,10 @@ def status_of(row, snap, state, out=None):
         return ('loop' if txt == '空中盘旋' else 'flying'), txt, lvl, detail
 
     # 没捕获
+    # 还没到起飞时间的行，seen/prev 只可能来自"同号飞机"的旧记忆（昨天的航段、
+    # 或者干脆串班），一律不许当证据：否则 18:40 才起飞的航班会一直显示"上一轮还在飞"。
+    if seen and dep_t and now < dep_t - timedelta(minutes=10):
+        seen = None
     if seen:
         try:
             gap = (now - datetime.fromisoformat(seen)).total_seconds() / 60
@@ -765,9 +776,14 @@ def status_of(row, snap, state, out=None):
                       spd_kmh=(prev.get('spd') * 3.6 if prev and isinstance(prev.get('spd'), (int, float)) else None))
             if arr_t and now < arr_t:
                 # 计划到达时间还没到：大概率是下降阶段低空失去 ADS-B 覆盖，仍算"在路上"
-                return ('flying', '低空·信号暂失', 0,
-                        ['上一轮还在飞，按计划 %s 落地；下降段离地近，常收不到信号'
-                         % arr_t.strftime('%H:%M')])
+                _pa = (prev or {}).get('alt')
+                _low = isinstance(_pa, (int, float)) and _pa < 3000
+                return ('flying', '低空·信号暂失' if _low else '航路盲区·信号暂失', 0,
+                        ['上一轮还在飞（最后高度 %s m），按计划 %s 落地；%s'
+                         % (('%d' % _pa) if isinstance(_pa, (int, float)) else '未知',
+                            arr_t.strftime('%H:%M'),
+                            '下降段离地近，常收不到信号' if _low
+                            else '国内航路地面站稀疏，飞着飞着没信号是常态')])
             return 'unknown', ('刚失去信号' if gap < 3 else '暂时无信号'), 1, [('上一轮还在飞，可能正在降落' if gap < 3 else '上次捕获 %.0f 分钟前，可能已落地或在覆盖盲区' % gap)]
     if arr_t and now > arr_t + timedelta(minutes=30):
         return 'plan_landed', '按计划已落地', 1, [
