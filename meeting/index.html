@@ -105,6 +105,11 @@ border-radius:9px;padding:9px 11px;margin:0 0 10px}
 #mine .mt{font-size:12px;color:#8b93a1;letter-spacing:.06em;font-weight:500;margin:0 2px 8px}
 #mine .memt{background:#fff;border:1px dashed #dfe4ec;border-radius:12px;padding:11px 13px;
 font-size:12.5px;line-height:1.65;color:#9aa3b2}
+#mine .mbk{font-size:11.5px;line-height:1.7;color:#9aa3b2;margin:10px 2px 0;padding:9px 11px;
+background:#f7f8fa;border-radius:10px}
+#mine .mbb{display:inline-block;margin-left:6px;padding:3px 9px;border-radius:8px;background:#1e3a5f;
+color:#fff;font-size:11.5px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#mine .mbb:active{opacity:.75}
 .mcard{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e8eaef;border-radius:12px;
 padding:12px 14px;margin-bottom:8px;cursor:pointer}
 .mcard:hover{border-color:#cfd8e6}
@@ -269,6 +274,57 @@ function unlockedList(){
   } catch (e) {}
   return out.sort((a, b) => (b.stt || b.t || 0) - (a.stt || a.t || 0));
 }
+/* ===== 记录备份：记录只在这台设备上，给一条链接把状态带走，换手机/清缓存后能恢复 ===== */
+function b64u(s){
+  return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function unb64u(s){
+  s = String(s || '').replace(/-/g, '+').replace(/_/g, '/');
+  return decodeURIComponent(escape(atob(s)));
+}
+function backupLink(){
+  const pack = unlockedList().map(m => ({i: m.id, n: m.n, k: m.k, t: m.t || 0, c: m.cnt || 0,
+    a: m.d0 || '', b: m.d1 || '', s: m.st || 0, u: m.stt || 0}));
+  return location.origin + location.pathname + '#/b/' + b64u(JSON.stringify(pack));
+}
+function backupRec(){
+  const list = unlockedList();
+  if (!list.length) { toast('还没有会议记录可以备份'); return; }
+  const url = backupLink();
+  const done = (copied) => {
+    if ($('#intro')) $('#intro').classList.add('hide');
+    $('#result').innerHTML = '<div class="card"><h2>备份链接已生成</h2>' +
+      '<p>' + (copied ? '链接已经复制好了，' : '长按下面这一段选中复制，') +
+      '存进微信收藏 / 备忘录。换手机、清了缓存、或者年底要交报表，打开这条链接，' +
+      '会议记录和处理状态就全回来了。</p>' +
+      '<p style="word-break:break-all;font-size:11.5px;line-height:1.7;color:#5b6472;' +
+      'background:#f3f4f6;padding:10px;border-radius:9px;margin:10px 0 0;-webkit-user-select:all;user-select:all">' +
+      esc(url) + '</p></div>';
+    toast(copied ? '备份链接已复制，存到收藏里' : '长按上面的链接选中复制，存到收藏里');
+    const c = $('#result').querySelector('.card');
+    if (c && c.scrollIntoView) { try { c.scrollIntoView({block: 'center', behavior: 'smooth'}); } catch (e) {} }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => done(true), () => done(false));
+  } else done(false);
+}
+function restoreLink(code){
+  let arr = [];
+  try { arr = JSON.parse(unb64u(code)) || []; } catch (e) { arr = []; }
+  let n = 0;
+  arr.forEach(o => {
+    if (!o || !o.i || !o.k) return;
+    const old = readRec(o.i) || {};
+    const rec = {id: o.i, n: o.n || old.n || '', k: o.k,
+      t: Math.max(o.t || 0, old.t || 0), f: old.f || o.t || Date.now(),
+      cnt: old.cnt || o.c || 0, d0: old.d0 || o.a || '', d1: old.d1 || o.b || '',
+      st: Math.max(o.s || 0, old.st || 0), stt: Math.max(o.u || 0, old.stt || 0)};
+    try { localStorage.setItem(recKey(rec.id), JSON.stringify(rec)); n++; } catch (e) {}
+  });
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  drawMine();
+  toast(n ? ('已恢复 ' + n + ' 场会议记录') : '这条备份链接里没有记录');
+}
 function saveUnlocked(p, name, secret, data){
   const id = p.id, old = readRec(id) || {};
   const rec = {id: id, n: name || old.n || '', k: secret,
@@ -352,6 +408,9 @@ function drawMine(){
     });
   }
   h += '</div>';
+  h += '<div class="mbk"><span class="mbb" style="margin:0 7px 0 0" onclick="backupRec()">备份记录</span>' +
+    '会议记录只存在这台手机里，换手机或清了浏览器缓存会丢。点左边生成一条链接，存到微信收藏，' +
+    '哪天换了手机、或者年底要交报表，打开那条链接就全回来了。</div>';
   box.innerHTML = h;
 }
 function delMine(id){
@@ -976,6 +1035,9 @@ async function find(){
 
 let USER_ACTED = false;   // 用户一旦自己点了查找或按了回车，就不再让首页的自动提示把结果盖掉
 async function resume(){
+  // 备份链接 #/b/<code>：打开就把会议记录和处理状态恢复回这台设备
+  const bm = location.hash.match(/^#\/b\/(.+)$/);
+  if (bm) { restoreLink(bm[1]); return; }
   // 支持 #/p/<id>?n=<会议名>：名称只在这一跳的地址栏里传给本机，绝不发给服务器
   const m = location.hash.match(/^#\/p\/([^?]+)(?:\?(.*))?$/);
   if (!m) return;
@@ -1063,6 +1125,10 @@ $('#exit').onclick = () => {
 };
 drawMine();
 resume().catch(() => {});
+// 页面已开着的时候点开备份链接（同一标签页里粘贴地址）也能立刻恢复
+window.addEventListener('hashchange', () => {
+  if (String(location.hash || '').indexOf('#/b/') === 0) resume().catch(() => {});
+});
 
 /* 装成 App 之后断网也能打开上一次的看板；在线时永远拿最新版 */
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
