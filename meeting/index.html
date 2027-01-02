@@ -733,9 +733,9 @@ function render(data){
   const _live = _items.filter(x => x.pos && x.pos.left_km != null).length;
   $('#sub').textContent = '航班 + 列车行程追踪 · 实时信号 ' + _live + '/' + _items.length
     + (_live < _items.length ? ' · 其余按计划时刻推算，接机时间不受影响' : ' · 全部航班已捕获');
-  // 云端是每 5 分钟抓一轮、但落盘节流到 12 分钟一次（Pages 每小时只给约 10 次构建），
-  // 所以正常延迟就在 12 分钟上下，判"数据滞后"的线放到 15 分钟，别天天空报警。
-  let stampTxt = '生成于 ' + (data.generated || '') + ' · 云端每 5 分钟抓一轮，10 分钟内必落盘';
+  // 云端每 5 分钟抓一轮、落盘节流到 10 分钟（Pages 每小时只给约 10 次构建），
+  // 所以正常延迟在 10 分钟上下；判"数据滞后"的线放到 15 分钟，别天天空报警。
+  let stampTxt = '生成于 ' + (data.generated || '') + ' · 云端 5~10 分钟一轮，15 分钟内必落盘';
   if (data.generated) {
     let g = String(data.generated).trim();
     if (/^\d{2}-\d{2}\s/.test(g)) g = new Date().getFullYear() + '-' + g;   // 老格式补上日期
