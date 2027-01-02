@@ -103,6 +103,8 @@ border-radius:9px;padding:9px 11px;margin:0 0 10px}
 .fbar a{margin-left:auto;color:#5b6472;cursor:pointer;text-decoration:underline}
 #mine{margin:16px 0 2px}
 #mine .mt{font-size:12px;color:#8b93a1;letter-spacing:.06em;font-weight:500;margin:0 2px 8px}
+#mine .memt{background:#fff;border:1px dashed #dfe4ec;border-radius:12px;padding:11px 13px;
+font-size:12.5px;line-height:1.65;color:#9aa3b2}
 .mcard{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e8eaef;border-radius:12px;
 padding:12px 14px;margin-bottom:8px;cursor:pointer}
 .mcard:hover{border-color:#cfd8e6}
@@ -242,7 +244,12 @@ function forgetUnlocked(id){ try { localStorage.removeItem(UKEY + id); } catch (
 function drawMine(){
   const box = $('#mine'); if (!box) return;
   const list = unlockedList();
-  if (!list.length) { box.innerHTML = ''; return; }
+  if (!list.length) {
+    box.innerHTML = '<div class="mt">我进入过的会议</div>' +
+      '<div class="memt">还空着。在上面输入会议全称 + 8 位密钥进入一次，这里就会留下入口，' +
+      '下次点一下直接进（只记在这台设备的浏览器里，换设备要重新进一次）。</div>';
+    return;
+  }
   box.innerHTML = '<div class="mt">我进入过的会议</div>' + list.map(m =>
     '<div class="mcard" onclick="openMine(\'' + m.id + '\')"><b>' + esc(m.n || '会议') + '</b>' +
     '<i>直接进入</i><span class="mx" onclick="event.stopPropagation();delMine(\'' + m.id + '\')">×</span></div>'
@@ -846,8 +853,12 @@ async function resume(){
   const m = location.hash.match(/^#\/p\/([^?]+)(?:\?(.*))?$/);
   if (!m) return;
   const id = m[1];
-  let nmHint = '';
-  try { nmHint = new URLSearchParams(m[2] || '').get('n') || ''; } catch (e) {}
+  let nmHint = '', kHint = '';
+  try {
+    const qs = new URLSearchParams(m[2] || '');
+    nmHint = qs.get('n') || '';
+    kHint = qs.get('k') || '';      // 顾问发来的直达链接把密钥一起带上：点一下就进，不用手输
+  } catch (e) {}
   await loadIndex();
   const p = (IDX.projects || []).find(x => x.id === id);
   if (!p) {
@@ -860,6 +871,7 @@ async function resume(){
     const u = unlockedList().find(x => x.id === p.id);   // 本机记住过
     if (u) { k = u.k; nm = u.n || ''; }
   }
+  if (kHint) { k = kHint; nm = nm || nmHint; }
   if (!k) {
     if (USER_ACTED) return;   // 用户已经自己点了查找，别用自己的提示把他刚出来的结果盖掉
     $('#mine').innerHTML = '';
@@ -875,6 +887,8 @@ async function resume(){
     const {data} = await decryptPayload(p, k);
     await mergeLive(p, data);
     KEY = k; PROJ = p; NAME = nm; render(data); startTimer();
+    saveUnlocked(p, nm || nmHint, k);     // 从直达链接进来的也落一条记录，首页下次就能点
+    if (kHint) history.replaceState(null, '', '#/p/' + p.id + (nm ? '?n=' + encodeURIComponent(nm) : ''));
   } catch (e) { history.replaceState(null, '', window.location.pathname); }
 }
 
