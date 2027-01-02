@@ -663,6 +663,23 @@ def status_of(row, snap, state, out=None):
         detail = []
         # 高度/地速/距目的地/推算落地都由前端从 pos 字段单独展示，这里不再重复拼
         lvl, txt = 0, '在飞'
+        # 同一个航班号一天飞好几段，客户表格里的计划时刻也未必与真实班期一致。
+        # 一旦不一致，把"别的航段"的位置算成这条行程的延误，就会报出"晚 147 分"这种
+        # 一眼假的结论。这里用"剩余距离反推实际起飞时刻"去校计划时刻：对不上就只报位置、
+        # 不报延误，把判断权交回现场。
+        skip_delay = False
+        if dep and dest and cur['lat'] and left_km is not None and spd_kmh > 250 and dep_t:
+            leg = dist_km((dep[0], dep[1]), (dest[0], dest[1]))
+            flown = max(0.0, leg - left_km)
+            est_dep = now - timedelta(hours=flown / max(650.0, spd_kmh))
+            off = abs((est_dep - dep_t).total_seconds()) / 60
+            if off > 100:
+                skip_delay = True
+                if out is not None:
+                    out['plan_warn'] = True
+                detail.append('按位置倒推实际起飞约 %s，与计划 %s 差 %d 分钟，'
+                              '可能不是同一航段，这条不按延误算，请核航班与日期'
+                              % (est_dep.strftime('%H:%M'), dep_t.strftime('%H:%M'), off))
         # 低空/低速：起飞爬升或进近阶段，ETA 不准，不判延误（拿不到高度就不下这个判断）
         if (has_alt and alt < 2500) or (has_spd and spd_kmh < 320):
             txt = '进近落地中' if (left_km is not None and left_km < 80) else '起飞爬升中'
@@ -670,7 +687,7 @@ def status_of(row, snap, state, out=None):
                 lvl = 0
         elif left_km is not None and left_km < 60:
             txt = '即将落地'
-        elif arr_t and eta:
+        elif arr_t and eta and not skip_delay:
             delay = (eta - arr_t).total_seconds() / 60
             if delay > 45:
                 lvl, txt = 2, '预计晚 %d 分钟' % delay

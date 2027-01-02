@@ -591,6 +591,8 @@ function minToHm(t){
   return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
 }
 function departAdvice(i, pos){
+  // 位置和计划时刻对不上时，按计划算出的接机时间本身就不可信，别再报"已过"催人去接
+  if (pos && pos.plan_warn) return '位置与计划时刻对不上，接机时间请以航班实时状态为准';
   const t = hhmmToMin(hm(pos.eta || i.arr_t));
   if (t == null) return '';
   const keep = Math.max(0, BUF_MIN - (pos.left_km != null && pos.left_km < 60 ? 10 : 0));
@@ -659,12 +661,15 @@ function card(i, idx){
     : '';
   const soonTag = (phaseOf(i) === 'soon' && etaMin(i) != null)
     ? `<span class="tag2" style="color:#b45309;background:#fef3c7">约 ${etaMin(i)} 分后落地</span>` : '';
+  /* 位置和计划时刻对不上时，只报位置、不给延误数字，避免拿别的航段算出一条假延误 */
+  const warnTag = pos.plan_warn
+    ? `<span class="tag2" style="color:#92400e;background:#fef3c7" title="实际起飞时刻与计划相差过大，可能不是同一航段">计划待核</span>` : '';
   const vip = isVip(i);
   return `<div class="row${i.lvl >= 2 ? ' warn' : ''}${vip ? ' vip' : ''}${mk ? ' done' : ''}">
     <div class="l1"><span class="who"><span class="vstar tap${vip ? ' on' : ''}" onclick="event.stopPropagation();toggleVip(${idx})" title="${vip ? '取消重点嘉宾' : '设为重点嘉宾'}">${vip ? '★' : '☆'}</span><b>${esc(i.name)}</b>
       <span class="fl">${esc(i.flight || '未填')}${d ? ' · ' + esc(d) : ''}</span>
       ${mk ? `<span class="mkflag">${mkLabel(mk)}${mkBy(i.name)}</span>` : ''}</span>
-      <span class="tgs">${soonTag}${evTag}${subTag}<span class="tag" style="color:${b[1]};background:${b[2]}">${esc(b[0])}</span></span></div>
+      <span class="tgs">${soonTag}${warnTag}${evTag}${subTag}<span class="tag" style="color:${b[1]};background:${b[2]}">${esc(b[0])}</span></span></div>
     <div class="l2">${esc(i.dep)} → ${esc(i.arr)}</div>
     ${bits.length ? `<div class="meta">${bits.join('')}</div>` : ''}
     ${posLine}${prog}${wxp}${dh}${advLine}
