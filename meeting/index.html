@@ -45,10 +45,12 @@ background:#1e3a5f;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
 .card button:disabled{opacity:.55;cursor:default}
 .err{color:#b91c1c;font-size:12.5px;margin-top:10px;min-height:16px;text-align:center}
 .ok{color:#15803d}
-.kpi{display:flex;background:#fff;border-bottom:1px solid #e8eaee}
-.kpi div{flex:1;min-width:0;text-align:center;padding:12px 2px;border-right:1px solid #f0f1f4}
-.kpi div:last-child{border:0}.kpi b{display:block;font-size:19px;font-weight:600}
-.kpi span{font-size:11px;color:#8b93a1}.kpi .r b{color:#b91c1c}
+.kpi{display:flex;flex-wrap:wrap;background:#fff;border-bottom:1px solid #e8eaee}
+.kpi div{flex:1;min-width:0;text-align:center;padding:11px 1px;border-right:1px solid #f0f1f4}
+.kpi div:last-child{border:0}.kpi b{display:block;font-size:18px;font-weight:600}
+.kpi span{font-size:10.5px;color:#8b93a1;letter-spacing:-.2px}.kpi .r b{color:#b91c1c}
+.kpi .note{flex:0 0 100%;text-align:left;border:0;border-top:1px solid #f4f5f8;
+padding:7px 12px 9px;font-size:11px;color:#8b93a1;line-height:1.5;letter-spacing:0}
 .row{background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:9px;
 box-shadow:0 1px 2px rgba(16,24,40,.05);overflow:hidden}
 .row.warn{box-shadow:0 0 0 1.5px #fca5a5,0 2px 6px rgba(185,28,28,.12)}
@@ -560,7 +562,12 @@ async function decryptPayload(p, secret){
 const BADGE = {flying:['在飞行中','#0369a1','#e0f2fe'], loop:['疑似盘旋','#b91c1c','#fee2e2'],
   train:['在途','#6d28d9','#ede9fe'],
   landed:['已落地','#15803d','#dcfce7'], late_dep:['请核实','#b91c1c','#fee2e2'],
-  wait:['未起飞','#475569','#f1f5f9'], unknown:['未捕获','#0f766e','#ccfbf1'],
+  wait:['待起飞','#475569','#f1f5f9'],
+  /* 下面三种都是"没有实测位置"的诚实说法：不再冒充已落地 / 已起飞 */
+  dep_unknown:['起飞未确认','#0f766e','#ccfbf1'],
+  plan_landed:['按计划已落地','#0f766e','#ccfbf1'],
+  off_ground:['落地非目的地','#b91c1c','#fee2e2'],
+  unknown:['未捕获','#0f766e','#ccfbf1'],
   na:['未填','#92400e','#fef3c7']};
 const MKS = [['venue','已到会场'],['car','已上专车'],['hotel','已入住']];
 let CURDATA = null, CURITEMS = [];
@@ -782,7 +789,19 @@ function departAdvice(i, pos){
   const tail = late > 15 ? `（已按延误 ${late} 分重算）` : '';
   const nw = new Date();
   const nowM = nw.getHours() * 60 + nw.getMinutes();
-  if (go < nowM - 5) return `接机时间 <b>${goTxt}</b> 已过 · 还没接到请电话确认${tail}`;
+  /* 状态决定措辞：没落地就不该催人"去接"，也不该说"还没接到"——
+     16:07 起飞、16:25 还没起飞的航班，写"接机已过、请电话确认"就是错的 */
+  const c = i.code;
+  const onGroundHere = c === 'landed';
+  const airborne = c === 'flying' || c === 'loop' || c === 'soon';
+  const noProof = c === 'wait' || c === 'dep_unknown' || c === 'unknown' || c === 'plan_landed';
+  if (go < nowM - 5) {
+    if (onGroundHere) return `接机时间 <b>${goTxt}</b> 已过 · 航班已落地，还没接到就电话确认${tail}`;
+    if (noProof) return `按计划 <b>${goTxt}</b> 该出发了 · 但<b>没抓到落地信号</b>，先打电话核实再走，别白跑${tail}`;
+    if (airborne) return `按计划 <b>${goTxt}</b> 该出发了 · 航班还在天上，等落地信号再走${tail}`;
+    return `接机时间 <b>${goTxt}</b> 已过 · 还没接到请电话确认${tail}`;
+  }
+  if (noProof) return `按计划 接机 <b>${goTxt}</b> 从会场出发 · 车程 ${DRIVE_MIN} 分 + 缓冲 ${keep} 分（航班无实测信号，出发前先核实）${tail}`;
   return `接机 <b>${goTxt}</b> 从会场出发 · 车程 ${DRIVE_MIN} 分 + 缓冲 ${keep} 分${tail}`;
 }
 
@@ -893,8 +912,10 @@ function render(data){
   if (data.name) { $('#ttl').textContent = data.name + ' · 行程看板'; }
   const _items = data.items || [];
   const _live = _items.filter(x => x.pos && x.pos.left_km != null).length;
-  $('#sub').textContent = '航班 + 列车行程追踪 · 实时信号 ' + _live + '/' + _items.length
-    + (_live < _items.length ? ' · 其余按计划时刻推算，接机时间不受影响' : ' · 全部航班已捕获');
+  const _assumed = _items.length - _live;
+  $('#sub').textContent = '航班 + 列车行程追踪 · 实测信号 ' + _live + '/' + _items.length
+    + (_live === 0 ? ' · 本轮一条也没抓到，下面全部按计划时刻推算（不是实测）'
+      : (_assumed > 0 ? ' · 其余 ' + _assumed + ' 条按计划时刻推算（不是实测）' : ' · 全部航班已实测捕获'));
   // 云端每 5 分钟抓一轮、落盘节流到 10 分钟（Pages 每小时只给约 10 次构建），
   // 所以正常延迟在 10 分钟上下；判"数据滞后"的线放到 15 分钟，别天天空报警。
   let stampTxt = '生成于 ' + (data.generated || '') + ' · 云端 5~10 分钟一轮，15 分钟内必落盘';
@@ -932,18 +953,27 @@ function render(data){
   const alert = its.filter(i => i.lvl >= 2).length;
 
   /* 六个数字格都能点：点一下只看这一类，再点一次或点「清除筛选」恢复 */
-  const KP = [['all', its.length, '总人数', ''], ['confirmed', confirmed, '行程已确定', ''],
-    ['fly', flying, '在飞行中', ''], ['landed', landed, '已落地', ''],
-    ['wait', waiting, '未起飞', ''], ['alert', alert, '需关注', ' r']];
+  const planLanded = st.plan_landed != null ? st.plan_landed : its.filter(i => i.code === 'plan_landed').length;
+  const unknownN = st.unknown != null ? st.unknown : its.filter(i => i.code === 'dep_unknown' || i.code === 'unknown').length;
+  /* 七个格子：把"实测"和"按计划"分开算，业务经理一眼知道哪些是真看到的 */
+  const KP = [['all', its.length, '总人数', ''], ['fly', flying, '在飞', ''],
+    ['landed', landed, '已落地', ''], ['plan', planLanded, '按计划', ''],
+    ['wait', waiting, '待起飞', ''], ['unknown', unknownN, '未确认', ''],
+    ['alert', alert, '需关注', ' r']];
+  const liveN = its.filter(i => i.pos && (i.pos.left_km != null || i.pos.alt != null)).length;
   $('#kpi').innerHTML = KP.map(([k, v, l, c]) =>
-    `<div class="${c}${FILTER === k ? ' on' : ''}" onclick="kpiPick('${k}')"><b>${v}</b><span>${l}</span></div>`).join('');
+    `<div class="${c}${FILTER === k ? ' on' : ''}" onclick="kpiPick('${k}')"><b>${v}</b><span>${l}</span></div>`).join('')
+    + `<div class="note">已落地 = 抓到落地信号 · 按计划 = 按时刻推算、未捕获 · 未确认 = 过了计划时刻还没信号。本轮实测 ${liveN}/${its.length} 条</div>`;
 
   const plain = i => !isVip(i) && i.lvl < 2;
   const hit = i => !SEARCH || [i.name, i.flight, i.dep, i.arr, i.txt, i.detail]
     .join(' ').toLowerCase().indexOf(SEARCH) >= 0;
   const vis = i => hit(i) && rest(i);
-  const KF = {confirmed: isConfirmed, fly: i => fly(i.code), landed: i => i.code === 'landed',
-    wait: i => i.code === 'wait', alert: i => i.lvl >= 2};
+  const KF = {fly: i => fly(i.code), landed: i => i.code === 'landed',
+    plan: i => i.code === 'plan_landed',
+    wait: i => i.code === 'wait',
+    unknown: i => i.code === 'dep_unknown' || i.code === 'unknown' || i.code === 'off_ground',
+    alert: i => i.lvl >= 2};
   let html = '';
   if (SEARCH) {
     const sel = its.filter(hit).slice().sort(byPrio);
@@ -951,7 +981,8 @@ function render(data){
     sel.forEach(i => { html += card(i, its.indexOf(i)); });
   } else if (FILTER && KF[FILTER]) {
     const sel = its.filter(KF[FILTER]);
-    const label = {confirmed: '行程已确定', fly: '在飞行中', landed: '已落地', wait: '未起飞', alert: '需关注'}[FILTER];
+    const label = {fly: '在飞（实测）', landed: '已落地（实测）', plan: '按计划已落地（未捕获）',
+      wait: '待起飞（计划）', unknown: '未确认', alert: '需关注'}[FILTER];
     html += `<div class="fbar"><span>只看：${label} · ${sel.length} 人</span><a onclick="kpiPick('all')">清除筛选</a></div>`;
     sel.forEach(i => { html += card(i, its.indexOf(i)); });
   } else {
@@ -962,6 +993,7 @@ function render(data){
       ['即将落地 · 准备接机', its.filter(i => plain(i) && vis(i) && phaseOf(i) === 'soon')],
       ['正在路上 · 飞行与车程', its.filter(i => plain(i) && vis(i) && fly(i.code) && phaseOf(i) !== 'soon')],
       ['已落地 · 待接机', its.filter(i => plain(i) && vis(i) && i.code === 'landed')],
+      ['按计划已落地 · 无现场信号（正常）', its.filter(i => plain(i) && vis(i) && i.code === 'plan_landed')],
       ['未起飞 · 待出发', its.filter(i => plain(i) && vis(i) && i.code === 'wait')],
       ['待确认', its.filter(i => plain(i) && vis(i) && !fly(i.code) && i.code !== 'landed' && i.code !== 'wait')],
       ['已接到 · 已完成', its.filter(i => hit(i) && isDone(i))],

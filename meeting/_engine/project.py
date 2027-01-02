@@ -588,16 +588,18 @@ def by_plan(dep_t, arr_t, now, extra=None):
     """
     d = list(extra or [])
     if arr_t and now > arr_t + timedelta(minutes=30):
-        return 'landed', '已落地（按时刻）', 0, d
+        # 只是"按计划该到了"，不是"已经落地"。没信号就不能断言落地：
+        # 原先这里返回 landed/lvl0，前端直接显示"已落地"、告警数归零，
+        # 业务经理会当成"人已到、去接"，实际可能还在天上或根本没起飞。
+        return 'plan_landed', '按计划已落地', 1, d + [
+            '按计划 %s 应已落地，但全程未捕获位置，无法证实；接机前先核实' % arr_t.strftime('%H:%M')]
     if dep_t and now > dep_t + timedelta(minutes=90):
-        # 没抓到位置 ≠ 延误。国内 ADS-B 地面站稀疏，整段航路收不到信号是常态，
-        # 早先这里报「长时间无信号」并被前端渲染成红色「延误」，客户看到的就是假延误。
-        # 现在只如实说"没抓到"，等级降到"关注"，绝不再冒充延误。
-        return 'unknown', '未捕获·按计划', 1, d + ['国内低空/航路 ADS-B 覆盖有限，没抓到位置不代表晚点；按计划时刻推算']
-    if dep_t and now > dep_t + timedelta(minutes=20):
-        return 'unknown', '已起飞 / 暂无信号', 1, d
+        # 没抓到位置 ≠ 延误。国内 ADS-B 地面站稀疏，整段航路收不到信号是常态。
+        return 'unknown', '起飞未确认', 1, d + ['国内低空/航路 ADS-B 覆盖有限，没抓到位置不代表晚点；按计划时刻推算']
+    if dep_t and now > dep_t + timedelta(minutes=5):
+        return 'dep_unknown', '起飞未确认', 1, d + ['已过计划起飞，未捕获到位置：可能已起飞在盲区，也可能仍在延误等待']
     if dep_t:
-        return 'wait', '待起飞', 0, d + ['计划 %s 起飞' % dep_t.strftime('%m-%d %H:%M')]
+        return 'wait', '待起飞（计划）', 0, d + ['计划 %s 起飞' % dep_t.strftime('%m-%d %H:%M')]
     return 'unknown', '状态未知', 1, d
 
 
@@ -665,7 +667,7 @@ def status_of(row, snap, state, out=None):
             _fill_pos(out, cur, dep, dest, left_km=0, eta=now)
             return 'landed', '已落地', 0, ['已抵达目的地机场（地面滑行中）']
         _fill_pos(out, cur, dep, dest, left_km=g_dest_km)
-        return 'landed', '在地面（非目的地）', 1, [
+        return 'off_ground', '在地面（非目的地）', 2, [
             '已落地但距目的地 %.0f km，可能备降、经停或数据延迟，建议核实' % g_dest_km]
     if cur:
         left_km = None
@@ -768,14 +770,16 @@ def status_of(row, snap, state, out=None):
                          % arr_t.strftime('%H:%M')])
             return 'unknown', ('刚失去信号' if gap < 3 else '暂时无信号'), 1, [('上一轮还在飞，可能正在降落' if gap < 3 else '上次捕获 %.0f 分钟前，可能已落地或在覆盖盲区' % gap)]
     if arr_t and now > arr_t + timedelta(minutes=30):
-        return 'landed', '已落地（按时刻）', 0, ['按计划时刻应已到达，暂无实时信号（接机前建议电话确认）']
+        return 'plan_landed', '按计划已落地', 1, [
+            '按计划 %s 应已落地，但本轮没抓到位置，无法证实；接机前先核实'
+            % arr_t.strftime('%H:%M')]
     if dep_t and now > dep_t + timedelta(minutes=90):
         # 同上：把"没抓到"当成延误是假信息源。这里只提示未捕获，按计划时刻推算。
-        return 'unknown', '未捕获·按计划', 1, ['已过计划起飞 90 分钟仍无位置：国内 ADS-B 覆盖有限，这不代表晚点，可致电航司核实']
-    if dep_t and now > dep_t + timedelta(minutes=20):
-        return 'unknown', '已起飞 / 暂无信号', 1, ['已过计划起飞，未捕获到该航班位置；请先核对航班号是否与登机牌一致（低空或覆盖盲区也会这样）']
+        return 'unknown', '起飞未确认', 1, ['已过计划起飞 90 分钟仍无位置：国内 ADS-B 覆盖有限，这不代表晚点，可致电航司核实']
+    if dep_t and now > dep_t + timedelta(minutes=5):
+        return 'dep_unknown', '起飞未确认', 1, ['已过计划起飞，未捕获到该航班位置；请先核对航班号是否与登机牌一致（低空或覆盖盲区也会这样）']
     if dep_t:
-        return 'wait', '待起飞', 0, ['计划 %s 起飞' % dep_t.strftime('%m-%d %H:%M')]
+        return 'wait', '待起飞（计划）', 0, ['计划 %s 起飞' % dep_t.strftime('%m-%d %H:%M')]
     return 'unknown', '状态未知', 1, ['无时刻，无信号']
 
 

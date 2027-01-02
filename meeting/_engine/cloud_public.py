@@ -451,7 +451,7 @@ def build_one(mid, rows, snap, state_dir):
         st = {}
 
     now = datetime.now()
-    flying = landed = waiting = alert = 0
+    flying = landed = plan_landed = waiting = unknown = alert = live = 0
     for x in rows:
         row = {'航班号': x.get('f') or '', '出发地': x.get('d') or '',
                '目的地': x.get('a') or '', '计划起飞': x.get('sd') or '',
@@ -475,13 +475,12 @@ def build_one(mid, rows, snap, state_dir):
             o_dep = _overdue_min(row['计划起飞'], now)
             o_arr = _overdue_min(row['计划到达'], now)
             dh = None
-            if not seen and code in ('wait', 'late_dep', 'unknown'):
+            if not seen and code in ('wait', 'late_dep', 'unknown', 'dep_unknown', 'plan_landed'):
                 if o_arr is not None and o_arr >= 720:
-                    # 超过 12 小时还没有任何位置，正常延误解释不通，更像名单里的日期/航班号有问题
-                    dh = ('计划 %s 落地已过 %d 分钟仍无信号，已超出正常延误范围：'
-                          '更可能是名单里的日期或航班号有误，请先核对再判断'
-                          % (row['计划到达'].strip()[-5:], int(o_arr)))
-                    lvl = max(lvl, 1)
+                    # 这班飞机早就飞完了：落地之后地面收不到信号本来就正常，
+                    # 不该再拿"没有信号"当异常，更不该反过来指控名单填错。
+                    dh = ('按计划 %s 早已落地，落地后地面没有信号属正常；'
+                          '若人还没到，再核对航班号或日期' % row['计划到达'].strip()[-5:])
                 elif o_arr is not None and o_arr > 40:
                     dh = ('计划 %s 落地，目前没有信号可确认（航路/地面覆盖盲区常见）：'
                           '接机前建议电话确认航班是否已落地' % row['计划到达'].strip()[-5:])
@@ -511,7 +510,8 @@ def build_one(mid, rows, snap, state_dir):
 
         # 天气：只对还在路上/未起飞的查，已落地的不花这次请求
         wxi = awx = None
-        if code in ('flying', 'loop', 'wait', 'late_dep', 'train', 'unknown', 'landed'):
+        if code in ('flying', 'loop', 'wait', 'late_dep', 'train', 'unknown', 'landed',
+                    'dep_unknown', 'plan_landed', 'off_ground'):
             ckey = P.city_key(row['出发地'])
             if ckey in P.CITIES:
                 wxi = P.wx_full(P.CITIES[ckey][0], P.CITIES[ckey][1])
@@ -519,7 +519,7 @@ def build_one(mid, rows, snap, state_dir):
             if akey in P.CITIES and code in ('flying', 'loop', 'wait', 'train', 'unknown'):
                 awx = P.wx_full(P.CITIES[akey][0], P.CITIES[akey][1])
         wlvl = (wxi or {}).get('lvl') or 0
-        hot = ('flying', 'wait', 'late_dep', 'loop', 'train')
+        hot = ('flying', 'wait', 'late_dep', 'loop', 'train', 'dep_unknown', 'plan_landed')
         wlvl_eff = wlvl if code in hot else 0
         if wlvl_eff >= 2:
             note = '关注发车延误' if P.is_train(row['航班号']) else '关注起飞延误'
@@ -527,10 +527,17 @@ def build_one(mid, rows, snap, state_dir):
 
         if code == 'landed':
             landed += 1
+        elif code == 'plan_landed':
+            plan_landed += 1
         elif code == 'wait':
             waiting += 1
+        elif code in ('dep_unknown', 'unknown', 'off_ground'):
+            unknown += 1
         elif code in ('flying', 'loop', 'train'):
             flying += 1
+        # 实测：这一行有被捕获到的真实位置（全境/机场圈/单机追击任一）
+        if pos.get('left_km') is not None or pos.get('alt') is not None:
+            live += 1
         eff = max(lvl, min(wlvl_eff, 1))
         if eff >= 2:
             alert += 1
@@ -567,7 +574,8 @@ def build_one(mid, rows, snap, state_dir):
     except Exception:  # noqa: BLE001
         pass
     stats = {'total': len(rows), 'flying': flying, 'landed': landed,
-             'waiting': waiting, 'alert': alert}
+             'plan_landed': plan_landed, 'waiting': waiting, 'unknown': unknown,
+             'alert': alert, 'live': live}
     return out, stats
 
 
