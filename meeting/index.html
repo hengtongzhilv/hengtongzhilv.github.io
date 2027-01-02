@@ -111,6 +111,34 @@ padding:12px 14px;margin-bottom:8px;cursor:pointer}
 .mcard b{font-size:14.5px;color:#1e3a5f;font-weight:600}
 .mcard i{font-size:11.5px;color:#9aa3b2;font-style:normal;margin-left:auto}
 .mcard .mx{color:#c0c7d2;font-size:17px;line-height:1;padding:0 2px}
+/* 首页两块：我的会议（在办）/ 会议记录（已结束）。业务经理年底翻的就是第二块 */
+#mine .sec{margin:16px 0 4px}
+#mine .mt{display:flex;align-items:baseline;gap:8px}
+#mine .mt .cntp{font-size:11.5px;color:#a9b2c0;letter-spacing:0;font-weight:400}
+#mine .mcard{display:block;padding:12px 13px 11px}
+#mine .mrow{display:flex;align-items:center;gap:8px}
+#mine .mrow b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mine .mmeta{font-size:11.5px;color:#94a3b8;margin-top:5px;line-height:1.5}
+#mine .macts{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+#mine .macts button{border:1px solid #dbe1ea;background:#fff;color:#64748b;border-radius:8px;
+padding:4px 9px;font-size:11.5px;line-height:1.4;cursor:pointer;-webkit-appearance:none}
+#mine .macts button.on{background:#1e3a5f;border-color:#1e3a5f;color:#fff}
+#mine .macts button.on.st1{background:#0369a1;border-color:#0369a1}
+#mine .macts button.on.st2{background:#6d28d9;border-color:#6d28d9}
+#mine .macts button.on.st3{background:#15803d;border-color:#15803d}
+#mine .macts button.rst{color:#5b6472;border-style:dashed}
+#mine .mcard.rec{background:#fbfcfe;border-color:#eef1f6}
+#mine .mcard.rec .mrow b{color:#475569}
+#mine .myear{font-size:11.5px;color:#a9b2c0;margin:12px 2px 6px;letter-spacing:.04em}
+.stbadge{font-size:11px;border-radius:999px;padding:2.5px 9px;white-space:nowrap;font-weight:500}
+.stbadge.st0{background:#eef2f8;color:#64748b}
+.stbadge.st1{background:#e0f2fe;color:#0369a1}
+.stbadge.st2{background:#ede9fe;color:#6d28d9}
+.stbadge.st3{background:#dcfce7;color:#15803d}
+.btip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(26px + env(safe-area-inset-bottom));
+z-index:999;background:rgba(19,34,56,.94);color:#e8eef6;font-size:13px;padding:9px 15px;border-radius:10px;
+box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;transition:opacity .2s;pointer-events:none}
+.btip.on{opacity:1}
 .row.vip{box-shadow:0 0 0 1.5px #e3c98d,0 2px 8px rgba(176,138,46,.13)}
 .vstar{color:#b08a2e;font-size:12px;margin-right:5px}
 /* 手动重点嘉宾：星标可点，同一台设备记住 */
@@ -180,7 +208,7 @@ padding:4.5px 10px;font-size:11.5px;cursor:pointer;line-height:1.4}
     <div id="intro">
       <div class="feat">
         <div><div class="h"><span class="ic">✈️</span><b>实时位置</b></div>
-          <span class="ds">航班的高度、地速、距目的地、推算落地时间；列车按计划时刻推算进度。云端每 5 分钟抓一轮，12 分钟内必有新数据落盘。</span></div>
+          <span class="ds">航班的高度、地速、距目的地、推算落地时间；列车按计划时刻推算进度。云端 5~10 分钟一轮，15 分钟内必有新数据落盘。</span></div>
         <div><div class="h"><span class="ic">⏰</span><b>延误与天气</b></div>
           <span class="ds">起飞延误、长时间无信号、出发城市降雨，该关注的自动置顶并标红。</span></div>
         <div><div class="h"><span class="ic">🔐</span><b>只有你能进</b></div>
@@ -221,6 +249,12 @@ let IDX = null, PROJ = null, KEY = null, TIMER = null, NAME = '', FILTER = null,
 
 /* ===== 本机记住已解锁的会议：同一台设备输过一次，之后点链接直接进；换设备要重输 ===== */
 const UKEY = 'u_';
+/* 每条记录：id / n 会议名 / k 密钥 / t 上次进入 / f 首次进入 / cnt 人数 / d0 d1 会期
+   st 业务状态（0 进行中 1 账单已交付 2 发票已开具 3 项目已结束）/ stt 状态变更时间 */
+const ST_TXT = ['进行中', '账单已交付', '发票已开具', '项目已结束'];
+const ST_SHORT = ['进行中', '账单已交付', '发票已开具', '项目已结束'];
+function recKey(id){ return UKEY + id; }
+function readRec(id){ try { return JSON.parse(localStorage.getItem(recKey(id))); } catch (e) { return null; } }
 function unlockedList(){
   const out = [];
   try {
@@ -233,29 +267,98 @@ function unlockedList(){
       } catch (e) {}
     }
   } catch (e) {}
-  return out.sort((a, b) => (b.t || 0) - (a.t || 0));
+  return out.sort((a, b) => (b.stt || b.t || 0) - (a.stt || a.t || 0));
 }
-function saveUnlocked(p, name, secret){
-  try {
-    localStorage.setItem(UKEY + p.id, JSON.stringify({id: p.id, n: name || '', k: secret, t: Date.now()}));
-  } catch (e) {}
+function saveUnlocked(p, name, secret, data){
+  const id = p.id, old = readRec(id) || {};
+  const rec = {id: id, n: name || old.n || '', k: secret,
+    t: Date.now(), f: old.f || Date.now(),
+    cnt: old.cnt || 0, d0: old.d0 || '', d1: old.d1 || '',
+    st: (old.st === 3 ? 3 : (old.st || 0)), stt: old.stt || 0};
+  if (data) {                       // 进入过就能算出人数和会期，后面"会议记录"里不用再解密
+    const it = data.items || [];
+    if (it.length) rec.cnt = it.length;
+    const days = it.map(x => x.day).filter(Boolean).sort();
+    if (days.length) { rec.d0 = days[0]; rec.d1 = days[days.length - 1]; }
+  }
+  try { localStorage.setItem(recKey(id), JSON.stringify(rec)); } catch (e) {}
+  return rec;
 }
-function forgetUnlocked(id){ try { localStorage.removeItem(UKEY + id); } catch (e) {} }
+function forgetUnlocked(id){ try { localStorage.removeItem(recKey(id)); } catch (e) {} }
+function mmdd(s){ s = String(s || ''); const m = s.match(/(\d{1,2})-(\d{1,2})$/); return m ? m[1].padStart(2,'0') + '-' + m[2].padStart(2,'0') : ''; }
+function past(ms){ if (!ms) return ''; const d = new Date(ms), n = new Date();
+  const p = x => String(x).padStart(2, '0');
+  const md = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  return d.getFullYear() === n.getFullYear() ? md : (d.getFullYear() + '年' + md); }
+function yearOf(m){ const s = m.d1 || m.d0 || ''; const y = (s.match(/^(\d{4})/) || [])[1]; return y || String(new Date(m.f || Date.now()).getFullYear()); }
+function toast(msg){
+  let t = $('#btip');
+  if (!t) { t = document.createElement('div'); t.id = 'btip'; t.className = 'btip'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 1900);
+}
+function setSt(id, st){
+  const r = readRec(id); if (!r) return;
+  if (st === 3 && !confirm('把这场标记成「项目已结束」？\n它会从「我的会议」移到下面「会议记录」，之后随时可以改回来。')) return;
+  r.st = st; r.stt = Date.now();
+  try { localStorage.setItem(recKey(id), JSON.stringify(r)); } catch (e) {}
+  drawMine();
+  toast(st === 3 ? '已移入会议记录' : (st === 0 ? '已放回我的会议' : '状态已更新：' + ST_TXT[st]));
+}
+function mcardHtml(m, closed){
+  const st = m.st === 3 ? 3 : (m.st || 0);
+  const r0 = mmdd(m.d0), r1 = mmdd(m.d1);
+  const range = r0 ? (r1 && r1 !== r0 ? r0 + '–' + r1 : r0) : '';
+  const meta = [(m.cnt ? m.cnt + ' 人' : ''), range,
+    closed ? ('结束于 ' + (past(m.stt) || past(m.t))) : ('上次进入 ' + past(m.t))].filter(Boolean).join(' · ');
+  const acts = closed
+    ? '<button class="rst" onclick="event.stopPropagation();setSt(\'' + m.id + '\',0)">放回我的会议</button>'
+    : [1, 2, 3].map(s => '<button class="' + (st === s ? 'on st' + s : '') +
+        '" onclick="event.stopPropagation();setSt(\'' + m.id + '\',' + s + ')">' + ST_SHORT[s] + '</button>').join('');
+  return '<div class="mcard' + (closed ? ' rec' : '') + '" onclick="openMine(\'' + m.id + '\')">' +
+    '<div class="mrow"><b>' + esc(m.n || '会议') + '</b>' +
+    '<span class="stbadge st' + st + '">' + (closed ? '项目已结束' : ST_TXT[st]) + '</span>' +
+    '<span class="mx" onclick="event.stopPropagation();delMine(\'' + m.id + '\')">×</span></div>' +
+    '<div class="mmeta">' + esc(meta) + '</div>' +
+    '<div class="macts">' + acts + '</div></div>';
+}
 function drawMine(){
   const box = $('#mine'); if (!box) return;
-  const list = unlockedList();
-  if (!list.length) {
-    box.innerHTML = '<div class="mt">我进入过的会议</div>' +
-      '<div class="memt">还空着。在上面输入会议全称 + 8 位密钥进入一次，这里就会留下入口，' +
+  const all = unlockedList();
+  const live = all.filter(m => (m.st || 0) !== 3);
+  const hist = all.filter(m => (m.st || 0) === 3);
+  let h = '<div class="sec"><div class="mt">我的会议' +
+    '<span class="cntp">' + (live.length ? live.length + ' 个在办' : '') + '</span></div>';
+  if (!live.length) {
+    h += '<div class="memt">还空着。在上面输入会议全称 + 8 位密钥进入一次，这里就会留下入口，' +
       '下次点一下直接进（只记在这台设备的浏览器里，换设备要重新进一次）。</div>';
-    return;
+  } else {
+    h += live.map(m => mcardHtml(m, false)).join('');
   }
-  box.innerHTML = '<div class="mt">我进入过的会议</div>' + list.map(m =>
-    '<div class="mcard" onclick="openMine(\'' + m.id + '\')"><b>' + esc(m.n || '会议') + '</b>' +
-    '<i>直接进入</i><span class="mx" onclick="event.stopPropagation();delMine(\'' + m.id + '\')">×</span></div>'
-  ).join('');
+  h += '</div>';
+  // 会议记录：按年份归档，年底直接看这一块就是一年的活
+  const byY = {};
+  hist.forEach(m => { const y = yearOf(m); (byY[y] = byY[y] || []).push(m); });
+  const years = Object.keys(byY).sort((a, b) => b - a);
+  const tot = hist.reduce((a, m) => a + (m.cnt || 0), 0);
+  h += '<div class="sec"><div class="mt">会议记录' +
+    '<span class="cntp">' + (hist.length ? hist.length + ' 场已结束 · 共 ' + tot + ' 人' : '') + '</span></div>';
+  if (!hist.length) {
+    h += '<div class="memt">项目收尾后，在上面点「项目已结束」，这场会就自动从「我的会议」挪到这里。' +
+      '按年份归好档，年底想回看自己做过哪些会、多少人，翻这一块就行。</div>';
+  } else {
+    years.forEach(y => {
+      h += '<div class="myear">' + y + ' 年 · ' + byY[y].length + ' 场</div>' + byY[y].map(m => mcardHtml(m, true)).join('');
+    });
+  }
+  h += '</div>';
+  box.innerHTML = h;
 }
-function delMine(id){ forgetUnlocked(id); drawMine(); }
+function delMine(id){
+  const r = readRec(id);
+  if (r && !confirm('从这台设备上删掉「' + (r.n || '这场会议') + '」的记录？\n只是删本机入口，会议数据不受影响。')) return;
+  forgetUnlocked(id); drawMine();
+}
 async function openMine(id){
   const m = unlockedList().find(x => x.id === id);
   if (!m) return;
@@ -265,8 +368,8 @@ async function openMine(id){
     if (!p) { $('#result').innerHTML = '<div class="card"><h2>这场会议已下线</h2><p>请联系差旅顾问获取新的入口。</p></div>'; return; }
     const {data} = await decryptPayload(p, m.k);
     KEY = m.k; PROJ = p; NAME = m.n;
-    saveUnlocked(p, m.n, m.k);
     render(data); startTimer();
+    saveUnlocked(p, m.n, m.k, data);
     history.replaceState(null, '', '#/p/' + p.id);
   } catch (e) {
     forgetUnlocked(id); drawMine();
@@ -839,8 +942,8 @@ async function tryOpen(){
     const {data} = await decryptPayload(PROJ, s);
     KEY = s; $('#err').textContent = '';
     try { sessionStorage.setItem('k_' + PROJ.id, s); } catch (e) {}
-    saveUnlocked(PROJ, NAME, s);          // 这台设备记住，下次点链接直接进
     await mergeLive(PROJ, data);          // 贴上云端最新一轮状态
+    saveUnlocked(PROJ, NAME, s, data);    // 这台设备记住（带人数和会期），下次点链接直接进
     render(data);
     startTimer();
     history.replaceState(null, '', '#/p/' + PROJ.id);
@@ -911,7 +1014,7 @@ async function resume(){
     const {data} = await decryptPayload(p, k);
     await mergeLive(p, data);
     KEY = k; PROJ = p; NAME = nm; render(data); startTimer();
-    saveUnlocked(p, nm || nmHint, k);     // 从直达链接进来的也落一条记录，首页下次就能点
+    saveUnlocked(p, nm || nmHint, k, data);     // 从直达链接进来的也落一条记录（带人数/会期），首页下次就能点
     if (kHint) history.replaceState(null, '', '#/p/' + p.id + (nm ? '?n=' + encodeURIComponent(nm) : ''));
   } catch (e) { history.replaceState(null, '', window.location.pathname); }
 }
