@@ -440,7 +440,7 @@ def _overdue_min(plan_hm, now):
     return (now - t).total_seconds() / 60.0
 
 
-def build_one(mid, rows, snap, state_dir):
+def build_one(mid, rows, snap, state_dir, prev_path=None):
     """算一场会议的公开状态；只输出行号，不输出姓名"""
     out = {}
     os.makedirs(state_dir, exist_ok=True)
@@ -449,6 +449,41 @@ def build_one(mid, rows, snap, state_dir):
         st = json.load(open(spath, 'r', encoding='utf-8'))
     except Exception:  # noqa: BLE001
         st = {}
+
+    # 云端每轮都是干净的 checkout，_state/st_*.json 不会跨轮保留，于是"上一轮还在飞"
+    # 这段记忆等于没有：飞机一进盲区，状态就从「在飞」跳成「起飞未确认」，
+    # 客户盯着看就是来回横跳（2027-01-02 实测：16:44 在飞 736 km，16:55 变成起飞未确认）。
+    # 上一轮的最后位置其实就在已发布的 plane_<id>.json 里，这里把它捡回来当记忆。
+    if prev_path and os.path.isfile(prev_path):
+        try:
+            pd = json.load(open(prev_path, 'r', encoding='utf-8'))
+            seen_iso = None
+            gen = (pd.get('gen') or '').strip()
+            if gen:
+                try:
+                    seen_iso = datetime.strptime(gen, '%Y-%m-%d %H:%M').isoformat()
+                except ValueError:
+                    seen_iso = None
+            for rk, pr in (pd.get('rows') or {}).items():
+                pos0 = pr.get('pos') or {}
+                if not isinstance(pos0.get('lat'), (int, float)):
+                    continue
+                try:
+                    fno = (rows[int(rk) - 1].get('f') or '').strip()
+                except (ValueError, IndexError):
+                    fno = ''
+                icao0 = P.icao_of(fno) if fno else ''
+                if not icao0:
+                    continue
+                rec0 = st.get(icao0) or {}
+                if rec0.get('seen'):
+                    continue          # 本轮/更新的一条优先，不要用旧的盖掉
+                st[icao0] = {'last': {'lat': pos0.get('lat'), 'lon': pos0.get('lon'),
+                                      'alt': pos0.get('alt'), 'spd': None,
+                                      'ground': False},
+                             'seen': seen_iso, 'loop_n': 0}
+        except Exception as e:  # noqa: BLE001
+            print('  ! 上一轮位置回填失败 %s: %s' % (type(e).__name__, e))
 
     now = datetime.now()
     flying = landed = plan_landed = waiting = unknown = alert = live = 0
@@ -864,7 +899,8 @@ def main():
     for mid, rows in meetings.items():
         if not rows:
             continue
-        out, stats = build_one(mid, rows, snap, state_dir)
+        out, stats = build_one(mid, rows, snap, state_dir,
+                               prev_path=os.path.join(data_dir, 'plane_%s.json' % mid))
         payload = {'gen': stamp, 'stats': stats, 'rows': out}
         with open(os.path.join(data_dir, 'plane_%s.json' % mid), 'w', encoding='utf-8') as f:
             json.dump(payload, f, ensure_ascii=False, separators=(',', ':'))
