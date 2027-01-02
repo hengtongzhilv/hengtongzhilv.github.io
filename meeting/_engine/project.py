@@ -590,7 +590,10 @@ def by_plan(dep_t, arr_t, now, extra=None):
     if arr_t and now > arr_t + timedelta(minutes=30):
         return 'landed', '已落地（按时刻）', 0, d
     if dep_t and now > dep_t + timedelta(minutes=90):
-        return 'late_dep', '长时间无信号', 2, d
+        # 没抓到位置 ≠ 延误。国内 ADS-B 地面站稀疏，整段航路收不到信号是常态，
+        # 早先这里报「长时间无信号」并被前端渲染成红色「延误」，客户看到的就是假延误。
+        # 现在只如实说"没抓到"，等级降到"关注"，绝不再冒充延误。
+        return 'unknown', '未捕获·按计划', 1, d + ['国内低空/航路 ADS-B 覆盖有限，没抓到位置不代表晚点；按计划时刻推算']
     if dep_t and now > dep_t + timedelta(minutes=20):
         return 'unknown', '已起飞 / 暂无信号', 1, d
     if dep_t:
@@ -767,7 +770,8 @@ def status_of(row, snap, state, out=None):
     if arr_t and now > arr_t + timedelta(minutes=30):
         return 'landed', '已落地（按时刻）', 0, ['按计划时刻应已到达，暂无实时信号（接机前建议电话确认）']
     if dep_t and now > dep_t + timedelta(minutes=90):
-        return 'late_dep', '长时间无信号', 2, ['已过计划起飞 90 分钟仍无位置，建议人工核实']
+        # 同上：把"没抓到"当成延误是假信息源。这里只提示未捕获，按计划时刻推算。
+        return 'unknown', '未捕获·按计划', 1, ['已过计划起飞 90 分钟仍无位置：国内 ADS-B 覆盖有限，这不代表晚点，可致电航司核实']
     if dep_t and now > dep_t + timedelta(minutes=20):
         return 'unknown', '已起飞 / 暂无信号', 1, ['已过计划起飞，未捕获到该航班位置；请先核对航班号是否与登机牌一致（低空或覆盖盲区也会这样）']
     if dep_t:

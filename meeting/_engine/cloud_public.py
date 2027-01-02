@@ -464,35 +464,32 @@ def build_one(mid, rows, snap, state_dir):
         if not isinstance(detail, list):
             detail = [str(detail)] if detail else []
 
-        # ── 延误推断：抓不到位置时，"没看到"本身也是信息 ──────────────────
-        # 分三档，越界越硬：
-        #   · 过计划起飞 35~75 分钟还没信号  → 弱提示（可能只是覆盖盲区）
-        #   · 过计划起飞 75 分钟以上还没信号 → 疑似延误，建议致电
-        #   · 过了计划落地 40 分钟还没信号   → 大概率延误/备降（准点航班此时必然已被
-        #     机场周边小圆捕获），这条最可靠
+        # ── 抓不到位置时的提示：只提示，不冒充延误 ────────────────────
+        # 2027-01-02 修：原来"过计划起飞 75 分钟没信号"直接判「疑似延误」并标红，
+        # 一场 15 人的会能冒出 9 个红牌——那不是航班晚点，是国内 ADS-B 地面站稀疏，
+        # 整段航路没有被接收到。客户按这个去打电话，就是被假延误牵着走。
+        # 现在的口径：没抓到就写"没抓到"，等级只到「关注」；真正的延误只来自
+        # 真抓到飞机、用位置算出 ETA 比计划晚（走 status_of 的「预计晚 X 分钟」）。
         if not P.is_train(row['航班号']):
             seen = pos.get('left_km') is not None or pos.get('eta') is not None
             o_dep = _overdue_min(row['计划起飞'], now)
             o_arr = _overdue_min(row['计划到达'], now)
             dh = None
             if not seen and code in ('wait', 'late_dep', 'unknown'):
-                if o_arr is not None and 40 < o_arr < 720:
-                    dh = ('计划 %s 落地，已超 %d 分钟仍无任何信号：大概率延误或备降，'
-                          '请电话确认（若航班号无误）' % (row['计划到达'].strip()[-5:], int(o_arr)))
-                    lvl = max(lvl, 2)
-                elif o_arr is not None and o_arr >= 720:
-                    # 超过 12 小时还不存在"延误"这种解释了，九成是名单里的日期或航班号写错
+                if o_arr is not None and o_arr >= 720:
+                    # 超过 12 小时还没有任何位置，正常延误解释不通，更像名单里的日期/航班号有问题
                     dh = ('计划 %s 落地已过 %d 分钟仍无信号，已超出正常延误范围：'
                           '更可能是名单里的日期或航班号有误，请先核对再判断'
                           % (row['计划到达'].strip()[-5:], int(o_arr)))
                     lvl = max(lvl, 1)
-                elif o_dep is not None and o_dep > 75:
-                    dh = ('计划 %s 起飞，已过 %d 分钟仍未被捕获：疑似延误，建议致电航司'
-                          % (row['计划起飞'].strip()[-5:], int(o_dep)))
-                    lvl = max(lvl, 2)
+                elif o_arr is not None and o_arr > 40:
+                    dh = ('计划 %s 落地，目前没有信号可确认（航路/地面覆盖盲区常见）：'
+                          '接机前建议电话确认航班是否已落地' % row['计划到达'].strip()[-5:])
+                    lvl = max(lvl, 1)
                 elif o_dep is not None and o_dep > 35:
-                    dh = ('计划 %s 起飞，暂未捕获到信号（也可能只是覆盖盲区），稍后会自动重试'
-                          % row['计划起飞'].strip()[-5:])
+                    dh = ('计划 %s 起飞，暂未捕获到位置（覆盖盲区常见，不代表晚点）：'
+                          '按计划时刻推算，接机以航司信息为准' % row['计划起飞'].strip()[-5:])
+                    lvl = max(lvl, 1)
             # 位置可能压根不在它声称的航线上（航班号填错，或这架飞机其实在飞别处）。
             # 实测见过"重庆→天津"却定位在印度上空、距目的地 3607 km 的记录；
             # 也见过"宁波→沈阳"却定位在大阪附近、距目的地 1164 km 的记录。
