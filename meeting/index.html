@@ -1350,7 +1350,7 @@ window.addEventListener('hashchange', () => {
 /* 装成 App 之后断网也能打开上一次的看板；在线时永远拿最新版。
    改版后客户不需要清缓存、不需要长按刷新：每次打开都拿一次 version.json（绕开所有缓存），
    一旦发现线上版本号比手里这份新，自动换成新地址重开一次。 */
-const BUILD = '20270102-2355';
+const BUILD = '20270102-2405';
 (function(){
   function once(){
     let seen = ''; try { seen = sessionStorage.getItem('upv') || ''; } catch (e) {}
@@ -1369,14 +1369,14 @@ const BUILD = '20270102-2355';
   }
   window.addEventListener('load', () => {
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
-      navigator.serviceWorker.register('sw.js?v=10', { scope: './' })
+      /* 老版本的缓存壳会把老页面一直吐给客户，先主动把这类缓存清一遍再注册 */
+      try {
+        if (window.caches && caches.keys) {
+          caches.keys().then(ks => ks.forEach(k => { if (/^ht-meeting/.test(k)) caches.delete(k); })).catch(() => {});
+        }
+      } catch (e) {}
+      navigator.serviceWorker.register('sw.js?v=11', { scope: './' })
         .then(reg => { try { reg.update(); } catch (e) {} }).catch(() => {});
-      let once2 = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (once2 || location.search.indexOf('v=') > -1) return;
-        once2 = true;
-        location.reload();
-      });
     }
     check();
     setInterval(check, 10 * 60 * 1000);

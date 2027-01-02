@@ -1,56 +1,29 @@
-/* 会议行程看板 · 离线壳
-   策略：网络优先，拿到就顺手存；断网回落上一次存下的内容。
-   这样改版能立刻生效，不会出现"更新了却看不到"的经典问题。 */
-const CACHE = 'ht-meeting-v10';
-const SHELL = [
-  '/meeting/',
-  '/meeting/index.html',
-  '/meeting/manifest.json',
-  '/meeting/icons/icon-192.png',
-  '/meeting/icons/icon-512.png',
-  '/meeting/icons/apple-touch-icon-180.png'
-];
+/* 会议行程看板 · 空壳 Service Worker（2027-01-02 改）
+   为什么改成"什么都不缓存"：老版本用缓存壳，导致客户端一直是旧页面（新版发了也看不到），
+   这块看板的价值全在实时数据上，离线缓存没有意义，反而是"看到旧料"的根源。
+   现在这个 SW 只保留 PWA 装到桌面所需的安装资格：安装即接管、清掉历史缓存、此后一律走网络。 */
 
-self.addEventListener('install', e => {
-  self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})));
-});
+self.addEventListener('install', () => { self.skipWaiting(); });
 
-self.addEventListener('activate', e => {
+self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
-    await self.clients.claim();
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    } catch (err) {}
+    try { await self.clients.claim(); } catch (err) {}
   })());
 });
 
-self.addEventListener('fetch', e => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
-  let url;
-  try { url = new URL(req.url); } catch (err) { return; }
-  if (url.origin !== location.origin) return;
-  if (!url.pathname.startsWith('/meeting/')) return;
-  // 行程数据必须每次走网络：一旦缓存就会把上一次的旧快照当成实时数据喂给用户
-  if (url.pathname.startsWith('/meeting/data/')) return;
-
-  e.respondWith((async () => {
-    try {
-      const r = await fetch(req, { cache: 'no-store' });
-      if (r && r.ok) {
-        const c = await caches.open(CACHE);
-        c.put(req, r.clone()).catch(() => {});
-      }
-      return r;
-    } catch (err) {
-      const c = await caches.open(CACHE);
-      const hit = await c.match(req, { ignoreSearch: true });
-      if (hit) return hit;
-      if (req.mode === 'navigate') {
-        const home = (await c.match('/meeting/index.html')) || (await c.match('/meeting/'));
-        if (home) return home;
-      }
-      throw err;
-    }
-  })());
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    fetch(e.request, { cache: 'no-store' }).catch(() => new Response(
+      '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+      + '<body style="margin:0;font:15px/1.7 -apple-system,sans-serif;padding:44px 24px;color:#1e3a5f">'
+      + '<b>当前没有网络</b><p style="color:#8b93a1;margin-top:10px">会议行程看板要联网才能看到实时航班，'
+      + '请连上网络后重新打开。</p></body>',
+      { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+    ))
+  );
 });
