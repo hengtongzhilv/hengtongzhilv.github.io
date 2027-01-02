@@ -325,28 +325,36 @@ async function hashName(s){
 // 关键改动：所有源都问一遍，取 gen 时间最新的那份——过去"退出再进变回旧数据"，
 // 就是因为相对路径 data/ 在某些域名下解析到了另一份旧文件。
 const LIVE = 'https://raw.githubusercontent.com/hengtongzhilv/hengtongzhilv.github.io/data/meeting/data/';
-/* 同源通道（首选）。国内手机网络访问 raw.githubusercontent 基本不通、jsDelivr 时通时断，
-   这就是"打开还是 65 分钟前的旧数据"的真正原因：四个源全挂了，页面只能停在上一份。
-   现在数据跟站点同源发布，走的还是打开页面的那台服务器，能打开页面就能取到数据。 */
+/* 通道顺序说明（2027-01-02 实测，从国内网络逐个拉过）：
+   同源最稳（能打开页面就一定能取到数据）→ gh-proxy 反代 → jsDelivr 三个节点（fastly/gcore/testingcf
+   实测 0.8~1.6 秒）→ 官方 cdn → 裸 raw（国内基本不通，留作最后兜底）。
+   getJSON 是并发全问一遍、按时间戳取最新的那份，所以任何一条活着，看到的都是新数据；
+   "点进去还是几小时前的"这种问题，靠这一层就断根了。 */
 const SAME = new URL('data/', location.href).href;
+const PROXY = 'https://gh-proxy.com/https://raw.githubusercontent.com/hengtongzhilv/hengtongzhilv.github.io/data/meeting/data/';
 const RAW = 'https://raw.githubusercontent.com/hengtongzhilv/hengtongzhilv.github.io/main/meeting/data/';
 /* 国内访问 raw.githubusercontent 时快时慢，偶尔整段超时。jsDelivr 是免费 CDN，
    同样是 data 分支的同一份文件，作为并行备用通道——谁先到用谁，都是同一份数据。 */
 const JSD = 'https://cdn.jsdelivr.net/gh/hengtongzhilv/hengtongzhilv.github.io@data/meeting/data/';
+const JSD_F = 'https://fastly.jsdelivr.net/gh/hengtongzhilv/hengtongzhilv.github.io@data/meeting/data/';
+const JSD_G = 'https://gcore.jsdelivr.net/gh/hengtongzhilv/hengtongzhilv.github.io@data/meeting/data/';
 const API = '/api/meeting-data?name=';
 let LAST_CH = '';
 async function getJSON(name){
   const stamp = Date.now();
   const urls = [
     SAME + name + '?t=' + stamp,
-    LIVE + name + '?t=' + stamp,
+    PROXY + name + '?t=' + stamp,
+    JSD_F + name + '?t=' + stamp,
+    JSD_G + name + '?t=' + stamp,
     JSD + name + '?t=' + stamp,
+    LIVE + name + '?t=' + stamp,
     API + encodeURIComponent(name) + '&t=' + stamp
   ];
-  // 四个源并发、各自 12 秒硬超时。以前是串行 for 循环，只要 api.github.com 在国内抽风
+  // 七条通道并发、各自 12 秒硬超时。以前是串行 for 循环，只要 api.github.com 在国内抽风
   // 一直挂着，整个 loadIndex() 就永远不返回，用户点「查找」看起来就是完全没反应。
   // raw.githubusercontent 不支持 CORS 预检，所以一律不带自定义请求头，只靠 ?t= 破缓存。
-  const CHS = ['站点直连', 'raw', 'CDN', '接口'];
+  const CHS = ['站点直连', '代理', 'CDN-fastly', 'CDN-gcore', 'CDN', 'raw', '接口'];
   const jobs = urls.map(async function(u, idx){
     const ac = new AbortController();
     const tm = setTimeout(function(){ ac.abort(); }, 12000);

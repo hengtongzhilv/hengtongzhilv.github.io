@@ -1,13 +1,12 @@
-# 云端每轮都改写的运行痕迹，不该进版本库。
-# 原因：workflow 靠 `git status --porcelain meeting/data meeting/_state` 判断要不要 commit，
-# ci.log / diag.txt 每轮内容都变，于是即使数据被节流没落盘，它也会 commit 并 push main，
-# 又一次触发 Pages 构建 —— 每小时 10 次的配额就是这么被吃光的。
-# 忽略掉之后，被节流的轮次工作区是干净的，workflow 什么都不做，main 就不会再被推。
+# Local Netlify folder
+.netlify
+
+# 云端每轮都会在仓库里重新生成这些东西，不该进版本库：
+# 一是仓库越来越肥，二是每轮都产生"文件有变化"的假象，让机器人白推一次、
+# 多触发一次 Pages 构建（2027-01-02 排障：.pyc 每轮都在变，构建次数压不下来）。
+meeting/_engine/__pycache__/
+*.pyc
 meeting/_state/ci.log
 meeting/_state/diag.txt
+meeting/_state/usage.json
 meeting/_state/last_write.txt
-
-# 本机脚本的临时产物
-_state/__pycache__/
-__pycache__/
-*.pyc
