@@ -533,7 +533,22 @@ async function getJSON(name){
       clearTimeout(tm);
     }
   });
-  const got = (await Promise.all(jobs)).filter(Boolean);
+  /* 以前这里等 Promise.all：只要 api.github.com 在国内挂住，页面就要白等满 12 秒
+     才出来——客户点链接进来是一片空白，以为页面坏了。现在改成"谁先回来先用谁"：
+     有一条成功就往下走，最多再等 1.8 秒收拢其它通道，用 gen 最新的那份。 */
+  const got = [];
+  let left = jobs.length;
+  let wake = function(){};
+  const oneDone = new Promise(function(res){ wake = res; });
+  jobs.forEach(function(job){
+    job.then(function(v){
+      if (v) got.push(v);
+      left--;
+      if (v || left === 0) wake();
+    });
+  });
+  await Promise.race([oneDone, new Promise(function(r){ setTimeout(r, 1800); })]);
+  await new Promise(function(r){ setTimeout(r, 260); });   // 给同时在飞的同源通道一点收尾时间
   if (!got.length) throw new Error('数据加载失败');
   // 加密包用 gen、索引只有 updated，都能比新旧，取最新的那份
   got.sort(function(a, b){ return a.v < b.v ? 1 : (a.v > b.v ? -1 : 0); });
@@ -795,6 +810,19 @@ function departAdvice(i, pos){
   const onGroundHere = c === 'landed';
   const airborne = c === 'flying' || c === 'loop' || c === 'soon';
   const noProof = c === 'wait' || c === 'dep_unknown' || c === 'unknown' || c === 'plan_landed';
+  /* 按计划落地已经过去很久（一小时以上，或者根本就是前一天的航班），
+     这时候再写"该出发了、别白跑"就是错的：人早该到会场了。
+     业务经理要的是"这单接机已经过去了，人没到就直接联系"。 */
+  const arrDay = (i.arr_t || '').slice(0, 10);
+  const todayStr = nw.getFullYear() + '-' + String(nw.getMonth() + 1).padStart(2, '0')
+    + '-' + String(nw.getDate()).padStart(2, '0');
+  const longPast = c === 'plan_landed' && (arrDay && arrDay < todayStr || (nowM - t) > 75);
+  if (longPast) {
+    if (arrDay && arrDay < todayStr) {
+      return `按计划 ${hm(i.arr_t)} 已于 <b>${arrDay.slice(5)}</b> 落地，<b>不需要再接机</b>；人还没到会场就直接联系本人${tail}`;
+    }
+    return `按计划 ${hm(i.arr_t)} 已落地（本轮没抓到落地信号）· 接机时段已过，人没到就直接联系本人${tail}`;
+  }
   if (go < nowM - 5) {
     if (onGroundHere) return `接机时间 <b>${goTxt}</b> 已过 · 航班已落地，还没接到就电话确认${tail}`;
     if (noProof) return `按计划 <b>${goTxt}</b> 该出发了 · 但<b>没抓到落地信号</b>，先打电话核实再走，别白跑${tail}`;
@@ -995,7 +1023,8 @@ function render(data){
       ['已落地 · 待接机', its.filter(i => plain(i) && vis(i) && i.code === 'landed')],
       ['按计划已落地 · 无现场信号（正常）', its.filter(i => plain(i) && vis(i) && i.code === 'plan_landed')],
       ['未起飞 · 待出发', its.filter(i => plain(i) && vis(i) && i.code === 'wait')],
-      ['待确认', its.filter(i => plain(i) && vis(i) && !fly(i.code) && i.code !== 'landed' && i.code !== 'wait')],
+      ['待确认', its.filter(i => plain(i) && vis(i) && !fly(i.code) && i.code !== 'landed'
+        && i.code !== 'wait' && i.code !== 'plan_landed')],
       ['已接到 · 已完成', its.filter(i => hit(i) && isDone(i))],
     ];
     groups.forEach(([t, arr]) => {
