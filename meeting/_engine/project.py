@@ -580,6 +580,34 @@ def _fill_pos(out, cur, dep, dest, left_km=None, eta=None, alt=None, spd_kmh=Non
     })
 
 
+def _touch_est(now, left_km, spd_kmh):
+    """按最后一段进近位置反推接地点时刻。
+
+    云端 10 分钟一轮，若等到"看见它在地面"才记落地，落地时刻天然晚 0~10 分钟，
+    也就是接机时间会跟着晚。这里用剩余距离 ÷ 进近平均地速（直线段的 0.82，
+    已含减速、转弯与绕飞余量）反推接地点，误差正常 ±2 分钟。
+    返回 (接地点时刻 datetime 或 None, 误差分钟)。
+    """
+    if left_km is None or not isinstance(spd_kmh, (int, float)) or spd_kmh < 200:
+        return None, None
+    v = spd_kmh * 0.82 / 60.0              # km/min
+    mins = max(0.0, left_km - 2.5) / v + 1.5   # 距机场中心扣掉到跑道头的一小段，再补滑跑减速
+    if mins > 45:
+        return None, None
+    est = now + timedelta(minutes=mins)
+    unc = 2 if (left_km <= 35 and spd_kmh >= 350) else 5
+    return est, unc
+
+
+def _put_touch(out, dt, unc, src):
+    """把落地时刻写进 pos，交给前端分档显示（est=按位置反推 / seen=抓到地面）"""
+    if not isinstance(out, dict) or not dt:
+        return
+    out['touch'] = dt.strftime('%H:%M')
+    out['touch_unc'] = unc
+    out['touch_src'] = src
+
+
 def by_plan(dep_t, arr_t, now, extra=None):
     """纯按名单计划时刻给状态。
 
@@ -593,6 +621,10 @@ def by_plan(dep_t, arr_t, now, extra=None):
         # 业务经理会当成"人已到、去接"，实际可能还在天上或根本没起飞。
         return 'plan_landed', '按计划已落地', 1, d + [
             '按计划 %s 应已落地，但全程未捕获位置，无法证实；接机前先核实' % arr_t.strftime('%H:%M')]
+    if arr_t and now > arr_t:
+        return 'unknown', '落地未确认', 1, d + [
+            '已过计划落地 %d 分钟，未捕获位置：可能已落地、也可能晚点，接机前电话确认'
+            % int((now - arr_t).total_seconds() // 60)]
     if dep_t and now > dep_t + timedelta(minutes=90):
         # 没抓到位置 ≠ 延误。国内 ADS-B 地面站稀疏，整段航路收不到信号是常态。
         return 'unknown', '起飞未确认', 1, d + ['国内低空/航路 ADS-B 覆盖有限，没抓到位置不代表晚点；按计划时刻推算']
@@ -671,8 +703,39 @@ def status_of(row, snap, state, out=None):
         if dest and cur['lat']:
             g_dest_km = dist_km((cur['lat'], cur['lon']), (dest[0], dest[1]))
         if g_dest_km is None or g_dest_km < 30:
-            _fill_pos(out, cur, dep, dest, left_km=0, eta=now)
-            return 'landed', '已落地', 0, ['已抵达目的地机场（地面滑行中）']
+            # 看见地面滑行 = 落地确认；但"哪一分钟落的"要回推到上一轮空中位置，
+            # 否则记的是本轮轮询时刻，最晚会把落地时刻推后 10 分钟，接机跟着晚。
+            touch, unc, src = now, 2, 'seen'
+            # 先认上一轮已经反推出的接地点：那一轮手上是"空中进近位置"，比现在这轮
+            # 手上已经停在地面的报文更接近真实接地时刻，也避免每轮把时间往后挪。
+            _pt = None
+            if rec.get('touch'):
+                try:
+                    _pt = datetime.fromisoformat(rec['touch'])
+                except Exception:  # noqa: BLE001
+                    _pt = None
+            if _pt and _pt <= now and (now - _pt).total_seconds() < 5400:
+                touch, unc, src = _pt, 2, 'est'
+                pt = None
+            else:
+                pt = None
+                if seen:
+                    try:
+                        pt = datetime.fromisoformat(seen)
+                    except Exception:  # noqa: BLE001
+                        pt = None
+                if pt and prev and prev.get('lat') and dest and isinstance(prev.get('spd'), (int, float)):
+                    plk = dist_km((prev['lat'], prev['lon']), (dest[0], dest[1]))
+                    e, u = _touch_est(pt, plk, prev['spd'] * 3.6)
+                    if e and e <= now:
+                        touch, unc, src = e, u, 'est'
+            rec['touch'] = touch.isoformat()
+            _fill_pos(out, cur, dep, dest, left_km=0, eta=touch)
+            _put_touch(out, touch, unc, src)
+            return 'landed', '已落地', 0, [
+                '已抵达目的地机场（地面滑行中）；落地时刻 %s%s'
+                % (touch.strftime('%H:%M'),
+                   '（按上一轮进近位置反推，±%d 分钟）' % (unc or 2) if src == 'est' else '（本轮捕获）')]
         _fill_pos(out, cur, dep, dest, left_km=g_dest_km)
         return 'off_ground', '在地面（非目的地）', 2, [
             '已落地但距目的地 %.0f km，可能备降、经停或数据延迟，建议核实' % g_dest_km]
@@ -690,6 +753,12 @@ def status_of(row, snap, state, out=None):
         if left_km is not None and spd_kmh > 320:
             # 直飞推算：剩余距离 / 当前地速，再补 5 分钟覆盖进近减速与滑行
             eta = now + timedelta(hours=left_km / spd_kmh) + timedelta(minutes=5)
+        # 进近段反推接地点：不等"看见它停住"才记落地，也不让 ±10 分钟的轮询间隔
+        # 直接变成接机时间的误差。
+        t_est, t_unc = _touch_est(now, left_km, (spd_kmh if has_spd else None))
+        if t_est and left_km is not None and left_km <= 60:
+            _put_touch(out, t_est, t_unc, 'est')
+            rec['touch'] = t_est.isoformat()
         detail = []
         # 高度/地速/距目的地/推算落地都由前端从 pos 字段单独展示，这里不再重复拼
         lvl, txt = 0, '在飞'
@@ -739,6 +808,9 @@ def status_of(row, snap, state, out=None):
                 txt = '预计提前 %d 分钟' % abs(delay) if delay > -120 else '在飞'
         if left_km is not None and left_km < 90:
             detail.append('已进入进近区域，落地时间以机场实际为准')
+        if t_est and left_km is not None and left_km <= 60:
+            detail.append('按最后位置反推接地点约 %s（±%d 分钟，下一轮以实际落地信号校准）'
+                          % (t_est.strftime('%H:%M'), t_unc or 2))
         if prev and prev.get('lat') and cur['lat']:
             spd_km = max(3.0, spd_kmh / 60 * 4)  # 按 4 分钟一轮估
             if (not has_alt or alt > 2000) and dist_km((prev['lat'], prev['lon']), (cur['lat'], cur['lon'])) < spd_km * 0.25:
@@ -757,6 +829,22 @@ def status_of(row, snap, state, out=None):
     # 或者干脆串班），一律不许当证据：否则 18:40 才起飞的航班会一直显示"上一轮还在飞"。
     if seen and dep_t and now < dep_t - timedelta(minutes=10):
         seen = None
+    # 上一轮已经在目的地低空消失、且反推出了接地点：之后哪怕彻底抓不到，
+    # 也直接给"已落地 + 落地时刻"，不再退回"按计划已落地"这种没结论的说法。
+    if prev and dest and prev.get('lat') and (prev.get('alt') or 0) < 1500 and rec.get('touch'):
+        try:
+            _t = datetime.fromisoformat(rec['touch'])
+        except Exception:  # noqa: BLE001
+            _t = None
+        if _t and abs((now - _t).total_seconds()) < 3 * 3600:
+            _d = dist_km((prev['lat'], prev['lon']), (dest[0], dest[1]))
+            if _d < 30:
+                _fill_pos(out, prev, dep, dest, left_km=0, eta=_t)
+                _put_touch(out, _t, 2, 'est')
+                return 'landed', '已落地', 0, [
+                    '最后位置距目的地 %.0f km、高度 %.0f m 后失信号（落地遮蔽，属正常）；'
+                    '落地时刻 %s 按进近位置反推（±2 分钟）'
+                    % (_d, prev.get('alt') or 0, _t.strftime('%H:%M'))]
     if seen:
         try:
             gap = (now - datetime.fromisoformat(seen)).total_seconds() / 60
@@ -789,6 +877,12 @@ def status_of(row, snap, state, out=None):
         return 'plan_landed', '按计划已落地', 1, [
             '按计划 %s 应已落地，但本轮没抓到位置，无法证实；接机前先核实'
             % arr_t.strftime('%H:%M')]
+    if arr_t and now > arr_t:
+        # 计划落地时间已过、又没抓到位置：说"起飞未确认"是错的（人家早该落地了），
+        # 客户看到会以为还没起飞。这里单列一档，逼人去核实而不是自己脑补。
+        return 'unknown', '落地未确认', 1, [
+            '已过计划落地 %d 分钟，本轮未捕获位置：可能已落地、也可能晚点，'
+            '接机前电话确认一次' % int((now - arr_t).total_seconds() // 60)]
     if dep_t and now > dep_t + timedelta(minutes=90):
         # 同上：把"没抓到"当成延误是假信息源。这里只提示未捕获，按计划时刻推算。
         return 'unknown', '起飞未确认', 1, ['已过计划起飞 90 分钟仍无位置：国内 ADS-B 覆盖有限，这不代表晚点，可致电航司核实']

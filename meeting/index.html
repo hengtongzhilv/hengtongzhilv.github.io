@@ -842,7 +842,11 @@ function card(i, idx){
   const isTr = !!i.train || i.code === 'train';
   if (i.dep_t || i.arr_t) {
     bits.push(`<span><i>${isTr ? '发车' : '起飞'}</i><em>${esc(hm(i.dep_t) || '—')}</em></span>`);
-    bits.push(`<span><i>${pos.eta ? '推算落地' : (isTr ? '预计到达' : '计划降落')}</i><em>${esc(pos.eta || hm(i.arr_t) || '—')}</em></span>`);
+    /* 落地时刻优先用引擎反推/实测值：同一个格子，标签分「落地·实测」「落地·反推」，不给两个时间互相打脸 */
+    const _lbl = pos.touch ? (pos.touch_src === 'est' ? '落地·反推' : '落地·实测')
+      : (pos.eta ? '推算落地' : (isTr ? '预计到达' : '计划降落'));
+    const _val = pos.touch || pos.eta || hm(i.arr_t) || '—';
+    bits.push(`<span><i>${_lbl}</i><em>${esc(_val)}</em></span>`);
   }
   let posLine = '';
   if (pos.left_km != null) {

@@ -478,10 +478,20 @@ def build_one(mid, rows, snap, state_dir, prev_path=None):
                 rec0 = st.get(icao0) or {}
                 if rec0.get('seen'):
                     continue          # 本轮/更新的一条优先，不要用旧的盖掉
+                # 落地时刻也一起捡回来：上一轮已经反推出的接地点，这一轮哪怕彻底没信号，
+                # 也要能接着给"已落地 + 落地几点"，而不是退回"按计划已落地"从头再猜。
+                touch_iso = None
+                if isinstance(pos0.get('touch'), str) and gen[:10]:
+                    try:
+                        touch_iso = datetime.strptime(gen[:10] + ' ' + pos0['touch'], '%Y-%m-%d %H:%M').isoformat()
+                    except ValueError:
+                        touch_iso = None
                 st[icao0] = {'last': {'lat': pos0.get('lat'), 'lon': pos0.get('lon'),
                                       'alt': pos0.get('alt'), 'spd': None,
                                       'ground': False},
                              'seen': seen_iso, 'loop_n': 0}
+                if touch_iso:
+                    st[icao0]['touch'] = touch_iso
         except Exception as e:  # noqa: BLE001
             print('  ! 上一轮位置回填失败 %s: %s' % (type(e).__name__, e))
 
@@ -535,6 +545,9 @@ def build_one(mid, rows, snap, state_dir, prev_path=None):
                 pos.pop('left_km', None)
                 pos.pop('eta', None)
                 pos.pop('eta_txt', None)
+                pos.pop('touch', None)
+                pos.pop('touch_unc', None)
+                pos.pop('touch_src', None)
                 detail.append('位置与「%s→%s」这条航线严重不符（距目的地 %d km），'
                               '请核对航班号；本行不采用该位置，只按计划时刻推算'
                               % (row['出发地'], row['目的地'], int(lk)))
