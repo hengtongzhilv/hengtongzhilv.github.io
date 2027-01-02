@@ -234,9 +234,9 @@ padding:4.5px 10px;font-size:11.5px;cursor:pointer;line-height:1.4}
         <b>亨通万里</b>会议差旅服务｜机票 · 酒店 · 签证 代订｜支持 B 端月结
       </div>
     </div>
-    <div class="ft">入口由您的差旅顾问提供 · 有疑问请直接联系</div>
     <!-- 会议记录（已结束归档）放整页最下面：这是年底才翻的账本，不该挡在搜索和密钥输入前面 -->
     <div id="history" class="minebox"></div>
+    <div class="ft">入口由您的差旅顾问提供 · 有疑问请直接联系</div>
   </div>
 </div>
 
@@ -1346,7 +1346,7 @@ window.addEventListener('hashchange', () => {
 /* 装成 App 之后断网也能打开上一次的看板；在线时永远拿最新版。
    改版后客户不需要清缓存、不需要长按刷新：每次打开都拿一次 version.json（绕开所有缓存），
    一旦发现线上版本号比手里这份新，自动换成新地址重开一次。 */
-const BUILD = '20270102-2320';
+const BUILD = '20270102-2335';
 (function(){
   function once(){
     let seen = ''; try { seen = sessionStorage.getItem('upv') || ''; } catch (e) {}
