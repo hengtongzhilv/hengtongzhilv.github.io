@@ -241,7 +241,7 @@ padding:4.5px 10px;font-size:11.5px;cursor:pointer;line-height:1.4}
   <div class="kpi" id="kpi"></div>
   <div class="wrap">
     <div class="sbox"><input id="q2" type="search" placeholder="搜姓名 / 航班号 / 城市" autocomplete="off"><a id="qclr">清除</a></div>
-    <div class="bar"><span id="stamp"></span><a id="reload">立即刷新</a></div>
+    <div class="bar"><span id="stamp"></span><a id="pickup">接送单</a><a id="reload">立即刷新</a></div>
     <div id="costat" class="costat"></div>
     <div id="rows"></div>
     <div class="ft"><a id="exit" style="color:#1e3a5f;cursor:pointer">← 退出并返回</a></div>
@@ -760,8 +760,20 @@ const PHASE_RANK = {soon: 10, cruise: 20, takeoff: 25, train: 30, wait: 35, othe
 function byPrio(a, b){
   const ra = PHASE_RANK[phaseOf(a)] || 40, rb = PHASE_RANK[phaseOf(b)] || 40;
   if (ra !== rb) return ra - rb;
+  /* 同档里"今天的"排在"前几天的"前面：会务经理今天只关心今天要接的人，
+     昨天的航班就算按计划已落地，也不该抢今天下午航班的版面 */
+  const na = new Date(), tKey = na.getFullYear() * 10000 + (na.getMonth() + 1) * 100 + na.getDate();
+  const ka = dayKey(a), kb = dayKey(b);
+  const pa = ka < tKey, pb = kb < tKey;
+  if (pa !== pb) return pa ? 1 : -1;
+  if (ka !== kb) return ka - kb;
   const ea = etaMin(a), eb = etaMin(b);
   return (ea == null ? 999 : ea) - (eb == null ? 999 : eb);
+}
+/* 航班日期 → 20270102 这样的整数键，取不到给一个很大值排到最后 */
+function dayKey(i){
+  const m = ((i.dep_t || '') + ' ' + (i.day || '')).match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  return m ? (+m[1]) * 10000 + (+m[2]) * 100 + (+m[3]) : 99999999;
 }
 
 /* "2027-01-08 06:00" → "06:00" */
@@ -810,13 +822,14 @@ function departAdvice(i, pos){
   const onGroundHere = c === 'landed';
   const airborne = c === 'flying' || c === 'loop' || c === 'soon';
   const noProof = c === 'wait' || c === 'dep_unknown' || c === 'unknown' || c === 'plan_landed';
-  /* 按计划落地已经过去很久（一小时以上，或者根本就是前一天的航班），
+  /* 按计划落地已过 10 分钟（人该被接到了），或者根本就是前一天的航班，
      这时候再写"该出发了、别白跑"就是错的：人早该到会场了。
-     业务经理要的是"这单接机已经过去了，人没到就直接联系"。 */
+     业务经理要的是"这单接机已经过去了，人没到就直接联系"。
+     地板口径必须落在离场后，不能只看"出发时刻已过"——落地前 65 分钟出发是正常的。 */
   const arrDay = (i.arr_t || '').slice(0, 10);
   const todayStr = nw.getFullYear() + '-' + String(nw.getMonth() + 1).padStart(2, '0')
     + '-' + String(nw.getDate()).padStart(2, '0');
-  const longPast = c === 'plan_landed' && (arrDay && arrDay < todayStr || (nowM - t) > 75);
+  const longPast = c === 'plan_landed' && (arrDay && arrDay < todayStr || (nowM - t) > 10);
   if (longPast) {
     if (arrDay && arrDay < todayStr) {
       return `按计划 ${hm(i.arr_t)} 已于 <b>${arrDay.slice(5)}</b> 落地，<b>不需要再接机</b>；人还没到会场就直接联系本人${tail}`;
@@ -831,6 +844,80 @@ function departAdvice(i, pos){
   }
   if (noProof) return `按计划 接机 <b>${goTxt}</b> 从会场出发 · 车程 ${DRIVE_MIN} 分 + 缓冲 ${keep} 分（航班无实测信号，出发前先核实）${tail}`;
   return `接机 <b>${goTxt}</b> 从会场出发 · 车程 ${DRIVE_MIN} 分 + 缓冲 ${keep} 分${tail}`;
+}
+
+/* ── 接送单 ─────────────────────────────────────────────────
+   会务经理现场真正要的东西不是一张张卡片，是一份能直接发司机的时间表：
+   按"几点从会场出发"排好，一人一行，复制出去就能派车。
+   时刻口径与卡片一致：有反推/实测落地就用它，没有才用计划时刻，缓冲按剩余距离收窄。 */
+function goMin(i){
+  const p = i.pos || {};
+  const t = hhmmToMin(hm(p.touch || p.eta || i.arr_t));
+  if (t == null) return null;
+  const keep = Math.max(0, BUF_MIN - (p.left_km != null && p.left_km < 60 ? 10 : 0));
+  return t - DRIVE_MIN - keep;
+}
+function pickupText(){
+  const its = (CURDATA && CURDATA.items) || [];
+  const rows = [];
+  its.forEach(i => {
+    const g = goMin(i);
+    if (g == null) return;
+    const p = i.pos || {};
+    rows.push({i, g, day: mmdd(i.day || i.dep_t) || mmdd(i.arr_t) || '',
+      land: p.touch || p.eta || hm(i.arr_t) || '—',
+      src: p.touch ? (p.touch_src === 'est' ? '反推' : '实测') : (p.eta ? '推算' : '计划'),
+      done: !!getMk(i.name)});
+  });
+  if (!rows.length) return '';
+  rows.sort((a, b) => (a.day + minToHm(a.g)).localeCompare(b.day + minToHm(b.g)));
+  const need = rows.filter(r => !r.done), done = rows.filter(r => r.done);
+  const d = new Date();
+  const two = n => ('0' + n).slice(-2);
+  const L = [];
+  L.push((CURDATA.name || '会议') + ' · 接送单');
+  L.push('生成 ' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes())
+    + ' · 需接 ' + need.length + ' 人 · 已接到 ' + done.length + ' 人');
+  L.push('（已扣车程 ' + DRIVE_MIN + ' 分 + 缓冲 15~' + BUF_MIN + ' 分，时间可直接派车）');
+  let curDay = '';
+  need.forEach(r => {
+    if (r.day && r.day !== curDay) { curDay = r.day; L.push(''); L.push('—— ' + r.day + ' ——'); }
+    L.push(minToHm(r.g) + ' 出发  ' + r.i.name + '  ' + (r.i.flight || '—')
+      + '  ' + (r.i.dep || '—') + '→' + (r.i.arr || '—')
+      + '  落地 ' + r.land + '（' + r.src + '）');
+  });
+  if (done.length) {
+    L.push('');
+    L.push('已接到：' + done.map(r => r.i.name).join('、'));
+  }
+  return L.join('\n');
+}
+function pickupSheet(){
+  const txt = pickupText();
+  if (!txt) { toast('这场会还没有可算落地时刻的航班'); return; }
+  const old = document.getElementById('pkbox'); if (old) old.remove();
+  const box = document.createElement('div');
+  box.id = 'pkbox';
+  box.setAttribute('style', 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:99;display:flex;align-items:flex-end');
+  box.innerHTML = '<div style="background:#fff;border-radius:16px 16px 0 0;width:100%;max-height:88vh;'
+    + 'display:flex;flex-direction:column;padding:14px 14px 20px;box-sizing:border-box">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
+    + '<b style="font-size:15px;color:#0b1220">接送单</b>'
+    + '<a id="pkx" style="color:#6b7280;font-size:13px;padding:4px 6px">关闭</a></div>'
+    + '<pre id="pkt" style="margin:0;overflow:auto;flex:1;background:#f8fafc;border:1px solid #e6ebf2;'
+    + 'border-radius:10px;padding:12px;font-size:12.5px;line-height:1.75;color:#1f2937;'
+    + 'white-space:pre-wrap;-webkit-user-select:all;user-select:all">' + esc(txt) + '</pre>'
+    + '<button id="pkc" style="margin-top:10px;width:100%;border:0;border-radius:10px;padding:13px;'
+    + 'background:#1e3a5f;color:#fff;font-size:14.5px;font-weight:600">复制全文，发司机</button></div>';
+  document.body.appendChild(box);
+  const close = () => { const b = document.getElementById('pkbox'); if (b) b.remove(); };
+  document.getElementById('pkx').onclick = close;
+  box.addEventListener('click', e => { if (e.target === box) close(); });
+  document.getElementById('pkc').onclick = () => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => toast('接送单已复制，直接发司机'), () => toast('长按上面文字选中复制'));
+    } else toast('长按上面文字选中复制');
+  };
 }
 
 function card(i, idx){
@@ -869,7 +956,9 @@ function card(i, idx){
   const wxp = wxArr.length ? `<div class="wxp">天气 ${wxArr.join(' · ')}</div>` : '';
   const adv = (i.code === 'landed') ? '' : departAdvice(i, pos);
   const advLine = adv ? `<div class="adv">${adv}</div>` : '';
-  const dh = pos.delay_hint ? `<div class="dhint">${esc(pos.delay_hint)}</div>` : '';
+  /* 引擎已把同一句偏差说明并进 detail，这里不再重复渲染第二遍（现场看板一句话说一遍就够） */
+  const dh = (pos.delay_hint && !(i.detail || '').includes(pos.delay_hint))
+    ? `<div class="dhint">${esc(pos.delay_hint)}</div>` : '';
   const btn = MKS.map(([k, l]) =>
     `<button class="${mk === k ? 'on' : ''}" onclick="mark(${idx},'${k}')">${l}</button>`).join('') +
     (mk ? `<button class="rv" onclick="mark(${idx},'')">撤销</button>` : '');
@@ -1155,6 +1244,7 @@ $('#q2').addEventListener('input', e => {
   const c = $('#qclr'); if (c) c.classList.toggle('on', !!SEARCH);
   if (CURDATA) render(CURDATA);
 });
+$('#pickup').onclick = pickupSheet;
 $('#reload').onclick = async () => {
   try { const r = await decryptPayload(PROJ, KEY); await mergeLive(PROJ, r.data); render(r.data); } catch (e) {}
 };
@@ -1195,12 +1285,41 @@ window.addEventListener('hashchange', () => {
   if (String(location.hash || '').indexOf('#/b/') === 0) resume().catch(() => {});
 });
 
-/* 装成 App 之后断网也能打开上一次的看板；在线时永远拿最新版 */
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+/* 装成 App 之后断网也能打开上一次的看板；在线时永远拿最新版。
+   改版后客户不需要清缓存、不需要长按刷新：每次打开都拿一次 version.json（绕开所有缓存），
+   一旦发现线上版本号比手里这份新，自动换成新地址重开一次。 */
+const BUILD = '20270102-2015';
+(function(){
+  function once(){
+    let seen = ''; try { seen = sessionStorage.getItem('upv') || ''; } catch (e) {}
+    return seen;
+  }
+  function check(){
+    fetch('version.json?_=' + Date.now(), {cache: 'no-store'})
+      .then(r => r.ok ? r.json() : null)
+      .then(j => {
+        if (!j || !j.ver || j.ver === BUILD || once() === j.ver) return;
+        try { sessionStorage.setItem('upv', j.ver); } catch (e) {}
+        const u = new URL(location.href);
+        u.searchParams.set('v', j.ver);
+        location.replace(u.toString());
+      }).catch(() => {});
+  }
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js?v=2', { scope: './' }).catch(() => {});
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('sw.js?v=10', { scope: './' })
+        .then(reg => { try { reg.update(); } catch (e) {} }).catch(() => {});
+      let once2 = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (once2 || location.search.indexOf('v=') > -1) return;
+        once2 = true;
+        location.reload();
+      });
+    }
+    check();
+    setInterval(check, 10 * 60 * 1000);
   });
-}
+})();
 </script>
 <div id="iosTip" class="iostip hide"><span>点底部的分享按钮，选「添加到主屏幕」，以后一点就开</span><a id="iosTipX">知道了</a></div>
 <script>
