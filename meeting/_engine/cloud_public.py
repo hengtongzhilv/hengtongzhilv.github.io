@@ -922,6 +922,14 @@ def main():
                 print('  已推送到 data 分支')
             else:
                 print('  ! 推 data 分支失败：%s' % (r2.stderr or '')[:200])
+            # jsDelivr 那条备用通道按分支缓存，可能几小时不刷新；推完顺手清一次，
+            # 这样 raw 抽风、前端切到 CDN 时看到的也是最新的名单。
+            try:
+                urllib.request.urlopen(
+                    'https://purge.jsdelivr.net/gh/hengtongzhilv/hengtongzhilv.github.io'
+                    '@data/meeting/data/index.json', timeout=8).read()
+            except Exception:  # noqa: BLE001
+                pass
             # 推完把工作区清干净。workflow 后面还会 `git status --porcelain meeting/data meeting/_state`
             # 判一次，只要有残留它就会再 commit 一次并 push main，多触发一次 Pages 构建。
             # 数据已经进 data 分支了，这里 reset 掉不会丢东西。
