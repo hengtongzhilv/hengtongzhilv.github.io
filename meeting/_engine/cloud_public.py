@@ -774,7 +774,7 @@ def seal_payloads(stamp, meetings, data_dir):
                 'day': _day_of(r['dep_t']),
                 'train': 1 if _is_train(r['flight']) else 0,
             })
-        payload = {'name': name, 'generated': stamp,
+        payload = {'name': name, 'generated': stamp, 'gen': stamp,
                    'stats': stats or {'total': len(items), 'flying': 0, 'landed': 0,
                                       'waiting': len(items), 'alert': 0},
                    # 全部行程的日期都早于今天时，这场会其实已经走完了。
