@@ -677,7 +677,9 @@ def status_of(row, snap, state, out=None):
             elif delay > 20:
                 lvl, txt = 1, '预计晚 %d 分钟' % delay
             elif delay < -30:
-                txt = '预计提前 %d 分钟' % abs(delay)
+                # 早到 2 小时以上基本不可能是同一班：多半是航班号撞上了别的航段，
+                # 数字给出去比不给更糟，这里只报"在飞"，把判断交回给人。
+                txt = '预计提前 %d 分钟' % abs(delay) if delay > -120 else '在飞'
         if left_km is not None and left_km < 90:
             detail.append('已进入进近区域，落地时间以机场实际为准')
         if prev and prev.get('lat') and cur['lat']:
