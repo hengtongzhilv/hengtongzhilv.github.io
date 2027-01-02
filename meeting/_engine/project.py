@@ -677,9 +677,8 @@ def status_of(row, snap, state, out=None):
                 skip_delay = True
                 if out is not None:
                     out['plan_warn'] = True
-                detail.append('按位置倒推实际起飞约 %s，与计划 %s 差 %d 分钟，'
-                              '可能不是同一航段，这条不按延误算，请核航班与日期'
-                              % (est_dep.strftime('%H:%M'), dep_t.strftime('%H:%M'), off))
+                detail.append('实时位置与名单里的计划时刻对不上（差 %d 分钟），'
+                              '已改按实时推算显示；请核对航班号与日期' % off)
         # 低空/低速：起飞爬升或进近阶段，ETA 不准，不判延误（拿不到高度就不下这个判断）
         if (has_alt and alt < 2500) or (has_spd and spd_kmh < 320):
             txt = '进近落地中' if (left_km is not None and left_km < 80) else '起飞爬升中'
